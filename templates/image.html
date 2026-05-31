@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AxonTrace — Image Detection</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #050a0f;
+      --panel: #0a1520;
+      --border: #0ff3;
+      --cyan: #00f0ff;
+      --red: #ff003c;
+      --green: #00ff88;
+      --yellow: #ffe600;
+      --text: #c8e6f0;
+      --muted: #4a7a8a;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Rajdhani', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── grid background ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,240,255,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,240,255,.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ── NAV ── */
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(5,10,15,.92);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 2rem; height: 60px;
+    }
+    .logo {
+      font-family: 'Orbitron', monospace;
+      font-weight: 900; font-size: 1.2rem; letter-spacing: 4px;
+      color: var(--cyan); text-decoration: none;
+    }
+    .logo span { color: var(--red); }
+    nav ul { list-style: none; display: flex; gap: 2rem; }
+    nav ul a {
+      color: var(--muted); text-decoration: none;
+      font-family: 'Orbitron', monospace; font-size: .65rem;
+      letter-spacing: 2px; text-transform: uppercase;
+      transition: color .2s;
+    }
+    nav ul a:hover, nav ul a.active { color: var(--cyan); }
+
+    /* ── MAIN ── */
+    main {
+      position: relative; z-index: 1;
+      max-width: 960px; margin: 0 auto;
+      padding: 3rem 1.5rem 4rem;
+    }
+
+    .page-header {
+      text-align: center; margin-bottom: 2.5rem;
+    }
+    .page-header .badge {
+      display: inline-block;
+      background: rgba(0,240,255,.08);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      font-family: 'Orbitron', monospace;
+      font-size: .6rem; letter-spacing: 3px;
+      padding: .3rem .8rem; border-radius: 2px;
+      margin-bottom: .8rem;
+    }
+    .page-header h1 {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.8rem; font-weight: 900;
+      letter-spacing: 4px; text-transform: uppercase;
+      color: #fff;
+    }
+    .page-header h1 span { color: var(--cyan); }
+
+    /* ── UPLOAD ZONE ── */
+    .upload-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 2rem;
+      margin-bottom: 1.5rem;
+      position: relative; overflow: hidden;
+    }
+    .upload-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    }
+
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 4px;
+      padding: 3rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all .3s;
+      position: relative;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--cyan);
+      background: rgba(0,240,255,.04);
+    }
+    .drop-zone input[type=file] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon {
+      font-size: 3rem; margin-bottom: 1rem;
+      display: block;
+      filter: drop-shadow(0 0 8px var(--cyan));
+    }
+    .drop-zone h3 {
+      font-family: 'Orbitron', monospace;
+      font-size: .85rem; letter-spacing: 2px;
+      color: var(--cyan); margin-bottom: .4rem;
+    }
+    .drop-zone p {
+      font-size: .85rem; color: var(--muted);
+    }
+
+    /* preview */
+    #preview-wrap {
+      display: none; margin-top: 1.5rem;
+      display: none; align-items: center; gap: 1.5rem;
+      background: rgba(0,240,255,.03);
+      border: 1px solid var(--border);
+      border-radius: 4px; padding: 1rem;
+    }
+    #preview-wrap.show { display: flex; }
+    #img-preview {
+      width: 120px; height: 120px;
+      object-fit: cover; border-radius: 4px;
+      border: 1px solid var(--cyan);
+    }
+    .preview-info { flex: 1; }
+    .preview-info .fname {
+      font-family: 'Orbitron', monospace;
+      font-size: .75rem; letter-spacing: 1px;
+      color: var(--cyan); margin-bottom: .3rem;
+    }
+    .preview-info .fsize {
+      font-size: .8rem; color: var(--muted);
+    }
+
+    /* scan btn */
+    .scan-btn {
+      display: block; width: 100%;
+      margin-top: 1.5rem;
+      background: linear-gradient(90deg, var(--cyan), #0099cc);
+      color: #000;
+      border: none; border-radius: 2px;
+      padding: 1rem;
+      font-family: 'Orbitron', monospace;
+      font-size: .85rem; font-weight: 700; letter-spacing: 3px;
+      cursor: pointer; text-transform: uppercase;
+      transition: all .3s; position: relative; overflow: hidden;
+    }
+    .scan-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 20px rgba(0,240,255,.4);
+    }
+    .scan-btn:disabled {
+      opacity: .5; cursor: not-allowed; transform: none;
+    }
+
+    /* ── SCANNING OVERLAY ── */
+    #scanning-state {
+      display: none;
+      text-align: center; padding: 2rem;
+    }
+    #scanning-state.show { display: block; }
+    .scan-anim {
+      width: 80px; height: 80px;
+      border: 2px solid transparent;
+      border-top-color: var(--cyan);
+      border-right-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 1rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .scan-label {
+      font-family: 'Orbitron', monospace;
+      font-size: .75rem; letter-spacing: 3px;
+      color: var(--cyan);
+      animation: blink 1s ease infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* ── RESULT ── */
+    #result-section { display: none; }
+    #result-section.show { display: block; }
+
+    .result-banner {
+      border-radius: 4px; padding: 1.8rem 2rem;
+      display: flex; align-items: center; gap: 1.5rem;
+      margin-bottom: 1.5rem; position: relative; overflow: hidden;
+    }
+    .result-banner.real {
+      background: rgba(0,255,136,.07);
+      border: 1px solid var(--green);
+    }
+    .result-banner.fake {
+      background: rgba(255,0,60,.07);
+      border: 1px solid var(--red);
+    }
+    .result-banner::before {
+      content: '';
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 2px;
+    }
+    .result-banner.real::before { background: var(--green); }
+    .result-banner.fake::before { background: var(--red); }
+
+    .result-icon { font-size: 3rem; }
+    .result-text h2 {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.5rem; font-weight: 900; letter-spacing: 4px;
+    }
+    .result-banner.real .result-text h2 { color: var(--green); }
+    .result-banner.fake .result-text h2 { color: var(--red); }
+    .result-text p { font-size: .9rem; color: var(--muted); margin-top: .3rem; }
+
+    /* confidence bar */
+    .conf-bar-wrap { margin-bottom: 1.5rem; }
+    .conf-bar-label {
+      display: flex; justify-content: space-between;
+      font-family: 'Orbitron', monospace; font-size: .65rem;
+      letter-spacing: 2px; color: var(--muted);
+      margin-bottom: .5rem;
+    }
+    .conf-bar-bg {
+      height: 8px; background: rgba(255,255,255,.05);
+      border-radius: 4px; overflow: hidden;
+    }
+    .conf-bar-fill {
+      height: 100%; border-radius: 4px;
+      transition: width 1s ease;
+      width: 0%;
+    }
+    .conf-bar-fill.real { background: linear-gradient(90deg, #00ff88, #00cc66); }
+    .conf-bar-fill.fake { background: linear-gradient(90deg, #ff003c, #cc0030); }
+
+    /* analysis grid */
+    .analysis-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr);
+      gap: 1rem; margin-bottom: 1.5rem;
+    }
+    @media(max-width:600px){ .analysis-grid { grid-template-columns: 1fr; } }
+
+    .analysis-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px; padding: 1rem;
+      position: relative; overflow: hidden;
+    }
+    .analysis-card::before {
+      content: '';
+      position: absolute; top: 0; left: 0;
+      width: 3px; height: 100%;
+      background: var(--cyan);
+    }
+    .analysis-card h4 {
+      font-family: 'Orbitron', monospace;
+      font-size: .6rem; letter-spacing: 2px;
+      color: var(--muted); text-transform: uppercase;
+      margin-bottom: .4rem;
+    }
+    .analysis-card .val {
+      font-size: .95rem; font-weight: 600;
+      color: var(--text);
+    }
+
+    /* model scores */
+    .model-row {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 4px; padding: 1rem 1.2rem;
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: .7rem;
+    }
+    .model-row .mname {
+      font-family: 'Orbitron', monospace;
+      font-size: .65rem; letter-spacing: 2px; color: var(--cyan);
+    }
+    .model-row .mscore {
+      font-family: 'Orbitron', monospace;
+      font-size: .9rem; font-weight: 700; color: var(--text);
+    }
+
+    /* heatmap */
+    #heatmap-wrap {
+      display: none; margin-bottom: 1.5rem;
+    }
+    #heatmap-wrap.show { display: block; }
+    .section-title {
+      font-family: 'Orbitron', monospace;
+      font-size: .7rem; letter-spacing: 3px;
+      color: var(--cyan); text-transform: uppercase;
+      margin-bottom: .8rem;
+      display: flex; align-items: center; gap: .5rem;
+    }
+    .section-title::after {
+      content: '';
+      flex: 1; height: 1px;
+      background: linear-gradient(90deg, var(--border), transparent);
+    }
+    #heatmap-img {
+      max-width: 100%; border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    /* action btns */
+    .action-row {
+      display: flex; gap: 1rem; flex-wrap: wrap;
+    }
+    .btn-outline {
+      flex: 1;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: .8rem 1rem;
+      font-family: 'Orbitron', monospace;
+      font-size: .65rem; letter-spacing: 2px;
+      cursor: pointer; border-radius: 2px;
+      transition: all .2s; text-align: center;
+      text-decoration: none; display: inline-block;
+    }
+    .btn-outline:hover {
+      border-color: var(--cyan); color: var(--cyan);
+      background: rgba(0,240,255,.04);
+    }
+    .btn-outline.accent {
+      border-color: var(--cyan); color: var(--cyan);
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a href="/" class="logo">AXON<span>TRACE</span></a>
+  <ul>
+    <li><a href="/image" class="active">Image</a></li>
+    <li><a href="/video">Video</a></li>
+    <li><a href="/audio">Audio</a></li>
+    <li><a href="/history">History</a></li>
+  </ul>
+</nav>
+
+<main>
+  <div class="page-header">
+    <div class="badge">🔍 IMAGE ANALYSIS MODULE</div>
+    <h1>IMAGE <span>DETECTION</span></h1>
+  </div>
+
+  <!-- Upload Card -->
+  <div class="upload-card" id="upload-card">
+    <div class="drop-zone" id="drop-zone">
+      <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.webp" />
+      <span class="drop-icon">🖼️</span>
+      <h3>DROP IMAGE HERE</h3>
+      <p>or click to browse · JPG, PNG, WEBP supported</p>
+    </div>
+
+    <div id="preview-wrap">
+      <img id="img-preview" src="" alt="Preview"/>
+      <div class="preview-info">
+        <div class="fname" id="fname">—</div>
+        <div class="fsize" id="fsize">—</div>
+      </div>
+    </div>
+
+    <button class="scan-btn" id="scan-btn" disabled>⚡ ANALYZE IMAGE</button>
+  </div>
+
+  <!-- Scanning state -->
+  <div id="scanning-state">
+    <div class="scan-anim"></div>
+    <div class="scan-label">SCANNING · ANALYZING BIOMETRICS · RUNNING MODELS</div>
+  </div>
+
+  <!-- Result -->
+  <div id="result-section">
+    <div class="result-banner" id="result-banner">
+      <div class="result-icon" id="result-icon">—</div>
+      <div class="result-text">
+        <h2 id="result-label">—</h2>
+        <p id="result-sub">—</p>
+      </div>
+    </div>
+
+    <div class="conf-bar-wrap">
+      <div class="conf-bar-label">
+        <span>CONFIDENCE</span>
+        <span id="conf-pct">0%</span>
+      </div>
+      <div class="conf-bar-bg">
+        <div class="conf-bar-fill" id="conf-bar"></div>
+      </div>
+    </div>
+
+    <div class="section-title">Biometric Analysis</div>
+    <div class="analysis-grid">
+      <div class="analysis-card">
+        <h4>👁 Eye Analysis</h4>
+        <div class="val" id="eye-val">—</div>
+      </div>
+      <div class="analysis-card">
+        <h4>🧬 Skin Texture</h4>
+        <div class="val" id="skin-val">—</div>
+      </div>
+      <div class="analysis-card">
+        <h4>📐 Face Geometry</h4>
+        <div class="val" id="geo-val">—</div>
+      </div>
+      <div class="analysis-card">
+        <h4>📊 Frequency Analysis</h4>
+        <div class="val" id="freq-val">—</div>
+      </div>
+    </div>
+
+    <div class="section-title">Model Scores</div>
+    <div class="model-row">
+      <span class="mname">EFFICIENTNET-B0</span>
+      <span class="mscore" id="eff-score">—</span>
+    </div>
+    <div class="model-row">
+      <span class="mname">RESNET-50</span>
+      <span class="mscore" id="res-score">—</span>
+    </div>
+    <div class="model-row" style="margin-bottom:1.5rem">
+      <span class="mname">SVM CLASSIFIER</span>
+      <span class="mscore" id="svm-score">—</span>
+    </div>
+
+    <div id="heatmap-wrap">
+      <div class="section-title">Grad-CAM Heatmap</div>
+      <img id="heatmap-img" src="" alt="Grad-CAM Heatmap"/>
+    </div>
+
+    <div class="action-row">
+      <button class="btn-outline accent" id="scan-again-btn">🔄 SCAN ANOTHER</button>
+      <a href="/history" class="btn-outline">📋 VIEW HISTORY</a>
+    </div>
+  </div>
+</main>
+
+<script>
+  const dropZone   = document.getElementById('drop-zone');
+  const fileInput  = document.getElementById('file-input');
+  const previewWrap= document.getElementById('preview-wrap');
+  const imgPreview = document.getElementById('img-preview');
+  const fname      = document.getElementById('fname');
+  const fsize      = document.getElementById('fsize');
+  const scanBtn    = document.getElementById('scan-btn');
+  const uploadCard = document.getElementById('upload-card');
+  const scanState  = document.getElementById('scanning-state');
+  const resultSec  = document.getElementById('result-section');
+
+  let selectedFile = null;
+
+  function formatBytes(b){ return b>1048576?(b/1048576).toFixed(1)+' MB':(b/1024).toFixed(0)+' KB'; }
+
+  function loadFile(file){
+    selectedFile = file;
+    const reader = new FileReader();
+    reader.onload = e => {
+      imgPreview.src = e.target.result;
+      previewWrap.classList.add('show');
+      fname.textContent = file.name;
+      fsize.textContent = formatBytes(file.size);
+      scanBtn.disabled = false;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  fileInput.addEventListener('change', () => { if(fileInput.files[0]) loadFile(fileInput.files[0]); });
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave',()=> dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('dragover');
+    if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  });
+
+  scanBtn.addEventListener('click', async () => {
+    if(!selectedFile) return;
+    uploadCard.style.display = 'none';
+    scanState.classList.add('show');
+    resultSec.classList.remove('show');
+
+    const fd = new FormData();
+    fd.append('file', selectedFile);
+
+    try {
+      const res  = await fetch('/scan/image', { method:'POST', body: fd });
+      const data = await res.json();
+      showResult(data);
+    } catch(e) {
+      showResult({ result:'ERROR', percent:0, confidence:0,
+        eye_analysis:'Error', skin_analysis:'Error',
+        face_geometry:'Error', frequency:'Error' });
+    }
+  });
+
+  function showResult(data){
+    scanState.classList.remove('show');
+    resultSec.classList.add('show');
+
+    const isReal = data.result === 'REAL';
+    const banner = document.getElementById('result-banner');
+    banner.className = 'result-banner ' + (isReal ? 'real' : 'fake');
+    document.getElementById('result-icon').textContent = isReal ? '✅' : '🚨';
+    document.getElementById('result-label').textContent = isReal ? 'AUTHENTIC MEDIA' : 'DEEPFAKE DETECTED';
+    document.getElementById('result-sub').textContent =
+      `Confidence: ${data.percent}% · Classification: ${data.result}`;
+
+    const pct = parseFloat(data.percent) || 0;
+    document.getElementById('conf-pct').textContent = pct + '%';
+    const bar = document.getElementById('conf-bar');
+    bar.className = 'conf-bar-fill ' + (isReal ? 'real' : 'fake');
+    setTimeout(()=>{ bar.style.width = pct + '%'; }, 100);
+
+    document.getElementById('eye-val').textContent  = data.eye_analysis  || 'N/A';
+    document.getElementById('skin-val').textContent = data.skin_analysis || 'N/A';
+    document.getElementById('geo-val').textContent  = data.face_geometry || 'N/A';
+    document.getElementById('freq-val').textContent = data.frequency     || 'N/A';
+
+    document.getElementById('eff-score').textContent = data.efficientnet_score || 'N/A';
+    document.getElementById('res-score').textContent = data.resnet_score       || 'N/A';
+    document.getElementById('svm-score').textContent = data.svm_score          || 'N/A';
+
+    if(data.heatmap_url){
+      document.getElementById('heatmap-img').src = data.heatmap_url;
+      document.getElementById('heatmap-wrap').classList.add('show');
+    }
+  }
+
+  document.getElementById('scan-again-btn').addEventListener('click', ()=>{
+    selectedFile = null;
+    fileInput.value = '';
+    imgPreview.src = '';
+    previewWrap.classList.remove('show');
+    scanBtn.disabled = true;
+    uploadCard.style.display = 'block';
+    resultSec.classList.remove('show');
+    document.getElementById('conf-bar').style.width = '0%';
+    document.getElementById('heatmap-wrap').classList.remove('show');
+  });
+</script>
+</body>
+</html>

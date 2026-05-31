@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DeepShield — Video Detection</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#070a0f;--card:#0d1117;--border:#1a2332;--accent:#7c3aed;--accent2:#00d4ff;--fake:#ff3b5c;--real:#00e676;--text:#e2e8f0;--muted:#64748b;}
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif;min-height:100vh;}
+  body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(124,58,237,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(124,58,237,0.03) 1px,transparent 1px);background-size:50px 50px;pointer-events:none;z-index:0;}
+  nav{position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:space-between;padding:16px 40px;background:rgba(7,10,15,0.9);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);}
+  .logo{font-family:'Orbitron',monospace;font-size:20px;font-weight:900;letter-spacing:3px;background:linear-gradient(135deg,#00d4ff,#7c3aed);-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-decoration:none;}
+  .logo span{-webkit-text-fill-color:#ff3b5c;}
+  .back-btn{padding:8px 20px;border-radius:6px;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:600;letter-spacing:1px;text-decoration:none;border:1px solid var(--border);background:transparent;color:var(--muted);transition:all 0.3s;}
+  .back-btn:hover{border-color:var(--accent);color:var(--accent);}
+  .container{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:100px 20px 60px;}
+  .page-title{font-family:'Orbitron',monospace;font-size:28px;font-weight:900;color:var(--accent);letter-spacing:3px;margin-bottom:8px;}
+  .page-sub{color:var(--muted);font-size:15px;margin-bottom:40px;}
+  .upload-zone{border:2px dashed var(--border);border-radius:16px;padding:60px 40px;text-align:center;cursor:pointer;transition:all 0.3s;background:var(--card);}
+  .upload-zone:hover{border-color:var(--accent);background:rgba(124,58,237,0.05);}
+  .upload-icon{font-size:48px;margin-bottom:16px;}
+  .upload-title{font-family:'Orbitron',monospace;font-size:16px;font-weight:700;color:var(--text);margin-bottom:8px;letter-spacing:2px;}
+  .upload-sub{font-size:14px;color:var(--muted);}
+  .upload-formats{display:flex;gap:8px;justify-content:center;margin-top:16px;}
+  .fmt-badge{padding:4px 10px;border-radius:4px;border:1px solid var(--border);font-size:11px;color:var(--muted);letter-spacing:1px;}
+  #fileInput{display:none;}
+  .scan-btn{width:100%;margin-top:20px;padding:16px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:white;font-family:'Orbitron',monospace;font-size:14px;font-weight:700;letter-spacing:3px;cursor:pointer;transition:all 0.3s;display:none;}
+  .scan-btn:hover{opacity:0.9;transform:translateY(-2px);box-shadow:0 10px 30px rgba(124,58,237,0.3);}
+  #scanningSection{display:none;margin-top:30px;}
+  .scan-container{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:40px;text-align:center;}
+  .scan-title{font-family:'Orbitron',monospace;font-size:14px;font-weight:700;color:var(--accent);letter-spacing:3px;margin-bottom:24px;}
+  .progress-bar{height:6px;border-radius:3px;background:var(--border);overflow:hidden;margin-bottom:20px;}
+  .progress-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent),var(--accent2));width:0%;transition:width 0.5s;}
+  .scan-steps{display:flex;flex-direction:column;gap:10px;text-align:left;max-width:320px;margin:0 auto;}
+  .scan-step{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--muted);}
+  .step-dot{width:8px;height:8px;border-radius:50%;background:var(--border);flex-shrink:0;transition:all 0.3s;}
+  .scan-step.active{color:var(--text);}
+  .scan-step.active .step-dot{background:var(--accent);box-shadow:0 0 10px var(--accent);}
+  .scan-step.done{color:var(--real);}
+  .scan-step.done .step-dot{background:var(--real);}
+  #resultSection{display:none;margin-top:30px;}
+  .result-header{border-radius:16px;padding:30px;text-align:center;margin-bottom:20px;border:1px solid;}
+  .result-header.fake{background:rgba(255,59,92,0.1);border-color:rgba(255,59,92,0.3);}
+  .result-header.real{background:rgba(0,230,118,0.1);border-color:rgba(0,230,118,0.3);}
+  .result-verdict{font-family:'Orbitron',monospace;font-size:42px;font-weight:900;letter-spacing:4px;}
+  .result-header.fake .result-verdict{color:var(--fake);}
+  .result-header.real .result-verdict{color:var(--real);}
+  .result-confidence{font-size:18px;color:var(--muted);margin-top:8px;}
+  .confidence-bar{height:6px;border-radius:3px;background:var(--border);margin-top:16px;overflow:hidden;}
+  .confidence-fill{height:100%;border-radius:3px;transition:width 1s ease;}
+  .fake .confidence-fill{background:linear-gradient(90deg,var(--fake),#ff6b6b);}
+  .real .confidence-fill{background:linear-gradient(90deg,var(--real),#69f0ae);}
+  .frames-section{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;margin-bottom:20px;}
+  .frames-title{font-family:'Orbitron',monospace;font-size:12px;color:var(--accent);letter-spacing:2px;margin-bottom:16px;}
+  .frames-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:10px;}
+  .frame-item{border-radius:8px;overflow:hidden;border:2px solid var(--border);cursor:pointer;transition:all 0.3s;position:relative;}
+  .frame-item:hover{transform:scale(1.05);}
+  .frame-item.fake-frame{border-color:var(--fake);}
+  .frame-item.real-frame{border-color:var(--real);}
+  .frame-item img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;}
+  .frame-badge{position:absolute;bottom:0;left:0;right:0;padding:3px;text-align:center;font-size:9px;font-weight:700;letter-spacing:1px;}
+  .frame-item.fake-frame .frame-badge{background:rgba(255,59,92,0.85);color:white;}
+  .frame-item.real-frame .frame-badge{background:rgba(0,230,118,0.85);color:black;}
+  .frame-num{position:absolute;top:4px;left:6px;font-size:10px;font-weight:700;color:white;text-shadow:0 1px 3px rgba(0,0,0,0.8);}
+  .frame-detail{display:none;background:rgba(0,0,0,0.9);border:1px solid var(--border);border-radius:10px;padding:16px;margin-top:12px;}
+  .frame-detail.show{display:block;}
+  .frame-detail-inner{display:flex;gap:16px;align-items:flex-start;}
+  .frame-detail-img{width:160px;border-radius:8px;flex-shrink:0;}
+  .frame-detail-info{flex:1;}
+  .frame-detail-title{font-family:'Orbitron',monospace;font-size:11px;color:var(--accent);letter-spacing:2px;margin-bottom:10px;}
+  .frame-detail-result{font-size:14px;margin-bottom:6px;}
+  .audio-section{background:var(--card);border:1px solid rgba(0,212,255,0.2);border-radius:16px;padding:24px;margin-bottom:20px;}
+  .audio-title{font-family:'Orbitron',monospace;font-size:12px;color:var(--accent2);letter-spacing:2px;margin-bottom:16px;display:flex;align-items:center;gap:8px;}
+  .audio-player-wrap{background:rgba(0,212,255,0.05);border:1px solid rgba(0,212,255,0.1);border-radius:12px;padding:20px;}
+  .audio-player-label{font-size:13px;color:var(--muted);margin-bottom:12px;}
+  audio{width:100%;border-radius:8px;outline:none;accent-color:var(--accent2);}
+  .audio-no-track{display:flex;align-items:center;gap:12px;padding:16px;background:rgba(100,116,139,0.1);border-radius:10px;border:1px solid rgba(100,116,139,0.2);}
+  .audio-no-track span{color:var(--muted);font-size:13px;}
+  .try-again-btn{width:100%;padding:14px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:600;letter-spacing:2px;cursor:pointer;transition:all 0.3s;}
+  .try-again-btn:hover{border-color:var(--accent);color:var(--accent);}
+  .video-preview{width:100%;max-height:200px;border-radius:12px;margin-top:16px;display:none;}
+  .frames-summary{font-size:13px;color:var(--muted);margin-bottom:12px;}
+</style>
+</head>
+<body>
+<nav>
+  <a href="/" class="logo">AXON<span>TRACE</span></a>
+  <a href="/" class="back-btn">← HOME</a>
+</nav>
+<div class="container">
+  <div class="page-title">VIDEO DETECTION</div>
+  <div class="page-sub">Upload a video to analyze frames and detect deepfake manipulation</div>
+
+  <div id="uploadSection">
+    <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+      <div class="upload-icon">🎬</div>
+      <div class="upload-title">DROP VIDEO HERE</div>
+      <div class="upload-sub">or click to browse files</div>
+      <div class="upload-formats">
+        <span class="fmt-badge">MP4</span>
+        <span class="fmt-badge">AVI</span>
+        <span class="fmt-badge">MOV</span>
+      </div>
+      <video id="videoPreview" class="video-preview" controls></video>
+    </div>
+    <input type="file" id="fileInput" accept=".mp4,.avi,.mov">
+    <button class="scan-btn" id="scanBtn" onclick="startScan()">🔍 ANALYZE VIDEO</button>
+  </div>
+
+  <div id="scanningSection">
+    <div class="scan-container">
+      <div class="scan-title">ANALYZING VIDEO...</div>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="scan-steps">
+        <div class="scan-step" id="step1"><div class="step-dot"></div> Loading video file</div>
+        <div class="scan-step" id="step2"><div class="step-dot"></div> Extracting key frames</div>
+        <div class="scan-step" id="step3"><div class="step-dot"></div> Detecting faces in frames</div>
+        <div class="scan-step" id="step4"><div class="step-dot"></div> Running AI on each frame</div>
+        <div class="scan-step" id="step5"><div class="step-dot"></div> Extracting audio track</div>
+        <div class="scan-step" id="step6"><div class="step-dot"></div> Generating final result</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="resultSection">
+    <div class="result-header" id="resultHeader">
+      <div class="result-verdict" id="resultVerdict">—</div>
+      <div class="result-confidence" id="resultConfidence">Confidence: —</div>
+      <div class="confidence-bar"><div class="confidence-fill" id="confidenceFill" style="width:0%"></div></div>
+    </div>
+
+    <div class="frames-section">
+      <div class="frames-title">FRAME ANALYSIS</div>
+      <div class="frames-summary" id="framesSummary"></div>
+      <div class="frames-grid" id="framesGrid"></div>
+      <div class="frame-detail" id="frameDetail">
+        <div class="frame-detail-title">FRAME DETAILS</div>
+        <div class="frame-detail-inner">
+          <img id="frameDetailImg" class="frame-detail-img" src="" alt="Frame">
+          <div class="frame-detail-info">
+            <div class="frame-detail-result" id="frameDetailResult"></div>
+            <div class="frame-detail-result" id="frameDetailConf"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="audio-section">
+      <div class="audio-title">🔊 EXTRACTED AUDIO</div>
+      <div class="audio-player-wrap" id="audioPlayerWrap">
+        <div class="audio-player-label">Listen to the extracted audio from your video:</div>
+        <audio id="audioPlayer" controls>
+          <source id="audioSource" src="" type="audio/mpeg">
+        </audio>
+      </div>
+      <div class="audio-no-track" id="audioNoTrack" style="display:none;">
+        <span>🔇</span><span>No audio track found in this video.</span>
+      </div>
+    </div>
+
+    <button class="try-again-btn" onclick="resetPage()">↩ ANALYZE ANOTHER VIDEO</button>
+  </div>
+</div>
+
+<script>
+let selectedFile = null;
+const fileInput = document.getElementById('fileInput');
+fileInput.addEventListener('change', e => { if(e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  selectedFile = file;
+  const video = document.getElementById('videoPreview');
+  video.src = URL.createObjectURL(file);
+  video.style.display = 'block';
+  document.getElementById('scanBtn').style.display = 'block';
+}
+
+function startScan() {
+  if (!selectedFile) return;
+  document.getElementById('uploadSection').style.display = 'none';
+  document.getElementById('scanningSection').style.display = 'block';
+
+  const steps = ['step1','step2','step3','step4','step5','step6'];
+  const prog = document.getElementById('progressFill');
+  let i = 0;
+  function nextStep() {
+    if (i > 0) {
+      document.getElementById(steps[i-1]).classList.remove('active');
+      document.getElementById(steps[i-1]).classList.add('done');
+    }
+    prog.style.width = ((i/steps.length)*100) + '%';
+    if (i < steps.length) {
+      document.getElementById(steps[i]).classList.add('active');
+      i++;
+      setTimeout(nextStep, 1500);
+    }
+  }
+  nextStep();
+
+  const formData = new FormData();
+  formData.append('file', selectedFile);
+  fetch('/scan/video', { method:'POST', body:formData })
+    .then(r => r.json())
+    .then(data => { setTimeout(() => showResult(data), 10000); })
+    .catch(() => { setTimeout(() => showResult({result:'ERROR',percent:'0%',confidence:0,frames:[],audio_path:null}), 10000); });
+}
+
+function showResult(data) {
+  document.getElementById('scanningSection').style.display = 'none';
+  document.getElementById('resultSection').style.display = 'block';
+
+  const isFake = data.result === 'FAKE';
+  const header = document.getElementById('resultHeader');
+  header.className = 'result-header ' + (isFake ? 'fake' : 'real');
+  document.getElementById('resultVerdict').textContent = data.result;
+  document.getElementById('resultConfidence').textContent = 'Confidence: ' + data.percent;
+  setTimeout(() => { document.getElementById('confidenceFill').style.width = (parseFloat(data.percent)||0) + '%'; }, 100);
+
+  // Frames summary
+  const frames = data.frames || [];
+  const fakeCount = frames.filter(f => f.result === 'FAKE').length;
+  document.getElementById('framesSummary').textContent =
+    frames.length > 0 ? `${fakeCount} of ${frames.length} frames detected as manipulated — tap any frame to inspect` : '';
+
+  // Frames grid
+  const grid = document.getElementById('framesGrid');
+  grid.innerHTML = '';
+  frames.forEach((frame, idx) => {
+    const f = document.createElement('div');
+    f.className = 'frame-item ' + (frame.result === 'FAKE' ? 'fake-frame' : 'real-frame');
+
+    // Use actual thumbnail if available
+    const imgSrc = frame.thumb_url ? frame.thumb_url + '?t=' + Date.now() : '';
+    f.innerHTML = `
+      <span class="frame-num">${frame.frame_num || idx+1}</span>
+      ${imgSrc ? `<img src="${imgSrc}" alt="Frame ${idx+1}">` : '<div style="width:100%;aspect-ratio:16/9;background:#1a2332;display:flex;align-items:center;justify-content:center;font-size:20px;">🎞️</div>'}
+      <div class="frame-badge">${frame.result}</div>
+    `;
+    f.onclick = () => showFrameDetail(frame, idx, imgSrc);
+    grid.appendChild(f);
+  });
+
+  // Audio player
+  if (data.audio_path) {
+    document.getElementById('audioPlayerWrap').style.display = 'block';
+    document.getElementById('audioNoTrack').style.display = 'none';
+    document.getElementById('audioSource').src = data.audio_path + '?t=' + Date.now();
+    document.getElementById('audioPlayer').load();
+  } else {
+    document.getElementById('audioPlayerWrap').style.display = 'none';
+    document.getElementById('audioNoTrack').style.display = 'flex';
+  }
+}
+
+function showFrameDetail(frame, idx, imgSrc) {
+  const detail = document.getElementById('frameDetail');
+  detail.classList.add('show');
+  const color = frame.result === 'FAKE' ? '#ff3b5c' : '#00e676';
+  if (imgSrc) document.getElementById('frameDetailImg').src = imgSrc;
+  document.getElementById('frameDetailResult').innerHTML =
+    `Frame ${frame.frame_num || idx+1}: <span style="color:${color};font-weight:700">${frame.result}</span>`;
+  document.getElementById('frameDetailConf').innerHTML =
+    `Confidence: <span style="color:${color}">${frame.confidence}</span>`;
+  detail.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+function resetPage() {
+  selectedFile = null;
+  document.getElementById('uploadSection').style.display = 'block';
+  document.getElementById('scanningSection').style.display = 'none';
+  document.getElementById('resultSection').style.display = 'none';
+  document.getElementById('videoPreview').style.display = 'none';
+  document.getElementById('scanBtn').style.display = 'none';
+  document.getElementById('audioPlayer').pause();
+  document.getElementById('audioSource').src = '';
+  document.getElementById('frameDetail').classList.remove('show');
+  fileInput.value = '';
+}
+</script>
+</body>
+</html>
