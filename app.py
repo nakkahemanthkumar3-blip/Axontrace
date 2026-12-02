@@ -5,6 +5,7 @@ from detector import detect_image
 from video_utils import detect_video
 from audio_utils import analyze_audio
 from database import init_db, save_scan, get_all_scans
+from api import api as api_blueprint
 
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = 'uploads'
@@ -16,6 +17,7 @@ ALLOWED_AUDIO  = {'mp3', 'wav', 'ogg', 'm4a', 'webm'}
 
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 init_db()
+app.register_blueprint(api_blueprint)
 
 def allowed_file(filename, allowed):
     return '.' in filename and \

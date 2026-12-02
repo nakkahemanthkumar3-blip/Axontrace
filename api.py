@@ -1,0 +1,174 @@
+"""REST API for AxonTrace (mounted at /api/v1).
+
+Endpoints
+---------
+GET    /api/v1/health
+POST   /api/v1/scans/image    multipart field "file"
+POST   /api/v1/scans/video    multipart field "file"
+POST   /api/v1/scans/audio    multipart field "file"
+GET    /api/v1/scans          ?limit=&offset=&type=&result=
+GET    /api/v1/scans/<id>
+DELETE /api/v1/scans/<id>
+
+All responses are JSON. Errors look like:
+    {"error": {"code": "invalid_file_type", "message": "..."}}
+"""
+import os
+import uuid
+
+from flask import Blueprint, current_app, jsonify, request
+from werkzeug.utils import secure_filename
+
+from detector import detect_image
+from video_utils import detect_video
+from audio_utils import analyze_audio
+from database import (
+    save_scan_returning_id, query_scans, get_scan, delete_scan,
+)
+
+api = Blueprint('api', __name__, url_prefix='/api/v1')
+
+ALLOWED = {
+    'image': {'jpg', 'jpeg', 'png', 'webp'},
+    'video': {'mp4', 'avi', 'mov'},
+    'audio': {'mp3', 'wav', 'ogg', 'm4a', 'webm'},
+}
+
+
+def error(status, code, message):
+    return jsonify({'error': {'code': code, 'message': message}}), status
+
+
+# Blueprint-level handlers don't see unknown URLs, so register app-wide
+# handlers and only answer in JSON for /api/ paths (HTML pages keep Flask's default).
+@api.app_errorhandler(404)
+def _not_found(e):
+    if request.path.startswith('/api/'):
+        return error(404, 'not_found', 'Resource not found')
+    return e
+
+
+@api.app_errorhandler(405)
+def _method_not_allowed(e):
+    if request.path.startswith('/api/'):
+        return error(405, 'method_not_allowed', 'Method not allowed on this endpoint')
+    return e
+
+
+@api.app_errorhandler(413)
+def _too_large(e):
+    if request.path.startswith('/api/'):
+        return error(413, 'file_too_large', 'File exceeds the 100 MB upload limit')
+    return e
+
+
+def _extension(filename):
+    return filename.rsplit('.', 1)[1].lower() if '.' in filename else ''
+
+
+def _run_scan(kind, detect_fn, build_payload):
+    """Shared upload -> detect -> store -> respond flow."""
+    file = request.files.get('file')
+    if file is None or not file.filename:
+        return error(400, 'missing_file', 'Send the file as multipart/form-data in the "file" field')
+
+    ext = _extension(file.filename)
+    if ext not in ALLOWED[kind]:
+        return error(415, 'invalid_file_type',
+                     f'Allowed {kind} types: {", ".join(sorted(ALLOWED[kind]))}')
+
+    original_name = secure_filename(file.filename) or f'upload.{ext}'
+    # Unique on-disk name so concurrent requests never overwrite each other.
+    save_path = os.path.join(current_app.config['UPLOAD_FOLDER'], f'{uuid.uuid4().hex}.{ext}')
+    file.save(save_path)
+    try:
+        detection = detect_fn(save_path)
+    except Exception:
+        current_app.logger.exception('%s scan failed', kind)
+        return error(500, 'scan_failed', 'The detector failed to process this file')
+    finally:
+        try:
+            os.remove(save_path)
+        except OSError:
+            pass
+
+    if detection.get('result') == 'ERROR':
+        return error(422, 'unprocessable_media',
+                     detection.get('reason') or 'Could not analyze this file (e.g. no face found)')
+
+    scan_id = save_scan_returning_id(original_name, kind, detection['result'], detection['confidence'])
+    body = {
+        'id':         scan_id,
+        'filename':   original_name,
+        'file_type':  kind,
+        'result':     detection['result'],
+        'percent':    detection['percent'],
+        'confidence': detection['confidence'],
+        'details':    build_payload(detection),
+    }
+    resp = jsonify(body)
+    resp.status_code = 201
+    resp.headers['Location'] = f'/api/v1/scans/{scan_id}'
+    return resp
+
+
+@api.get('/health')
+def health():
+    return jsonify({'status': 'ok', 'service': 'axontrace', 'version': 'v1'})
+
+
+@api.post('/scans/image')
+def scan_image():
+    return _run_scan('image', detect_image, lambda d: {
+        k: d.get(k) for k in (
+            'eye_analysis', 'skin_analysis', 'face_geometry', 'frequency',
+            'efficientnet_score', 'resnet_score', 'svm_score', 'heatmap_url')
+    })
+
+
+@api.post('/scans/video')
+def scan_video():
+    return _run_scan('video', detect_video, lambda d: {
+        'frames':       d.get('frames', []),
+        'frames_fake':  d.get('frames_fake', 0),
+        'frames_total': d.get('frames_total', 0),
+        'audio_path':   d.get('audio_path'),
+    })
+
+
+@api.post('/scans/audio')
+def scan_audio():
+    return _run_scan('audio', analyze_audio, lambda d: {
+        k: d.get(k) for k in ('flatness', 'zcr', 'mfcc', 'pitch')
+    })
+
+
+@api.get('/scans')
+def list_scans():
+    try:
+        limit = min(max(int(request.args.get('limit', 20)), 1), 100)
+        offset = max(int(request.args.get('offset', 0)), 0)
+    except ValueError:
+        return error(400, 'invalid_params', '"limit" and "offset" must be integers')
+
+    file_type = request.args.get('type')
+    if file_type and file_type not in ALLOWED:
+        return error(400, 'invalid_params', '"type" must be one of: image, video, audio')
+
+    items, total = query_scans(limit, offset, file_type, request.args.get('result'))
+    return jsonify({'total': total, 'limit': limit, 'offset': offset, 'items': items})
+
+
+@api.get('/scans/<int:scan_id>')
+def read_scan(scan_id):
+    scan = get_scan(scan_id)
+    if scan is None:
+        return error(404, 'not_found', f'Scan {scan_id} does not exist')
+    return jsonify(scan)
+
+
+@api.delete('/scans/<int:scan_id>')
+def remove_scan(scan_id):
+    if not delete_scan(scan_id):
+        return error(404, 'not_found', f'Scan {scan_id} does not exist')
+    return '', 204
