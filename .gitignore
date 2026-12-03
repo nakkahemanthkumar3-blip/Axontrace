@@ -11,3 +11,6 @@ real_and_fake_face_detection/
 *.jpeg
 *.png
 *.mp4
+# credentials - never commit
+kaggle.json
+.env
