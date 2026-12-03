@@ -4,7 +4,8 @@ AI-powered synthetic media detection: scans images, video and audio for deepfake
 (EfficientNet + ResNet + SVM ensemble, face/skin/frequency analysis, Grad-CAM heatmaps).
 
 - **Web app:** Flask pages at `/`, `/image`, `/video`, `/audio`, `/history`
-- **REST API:** `/api/v1` - see [API.md](API.md)
+- **Live monitor:** `/live` - real-time camera, microphone and external-feed (snapshot URL) scanning with a rolling verdict
+- **REST API:** `/api/v1` - upload scans, scan-from-URL and a real-time `/live` API - see [API.md](API.md)
 - **Live demo:** https://huggingface.co/spaces/Hemanth996/deepshield
 
 ## Run locally

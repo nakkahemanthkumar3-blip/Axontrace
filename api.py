@@ -3,6 +3,7 @@
 Endpoints
 ---------
 GET    /api/v1/health
+POST   /api/v1/scans/url      JSON {"url": "...", "type": optional}
 POST   /api/v1/scans/image    multipart field "file"
 POST   /api/v1/scans/video    multipart field "file"
 POST   /api/v1/scans/audio    multipart field "file"
@@ -22,6 +23,7 @@ from werkzeug.utils import secure_filename
 from detector import detect_image
 from video_utils import detect_video
 from audio_utils import analyze_audio
+from url_fetch import UrlError, fetch_media
 from database import (
     save_scan_returning_id, query_scans, get_scan, delete_scan,
 )
@@ -66,21 +68,8 @@ def _extension(filename):
     return filename.rsplit('.', 1)[1].lower() if '.' in filename else ''
 
 
-def _run_scan(kind, detect_fn, build_payload):
-    """Shared upload -> detect -> store -> respond flow."""
-    file = request.files.get('file')
-    if file is None or not file.filename:
-        return error(400, 'missing_file', 'Send the file as multipart/form-data in the "file" field')
-
-    ext = _extension(file.filename)
-    if ext not in ALLOWED[kind]:
-        return error(415, 'invalid_file_type',
-                     f'Allowed {kind} types: {", ".join(sorted(ALLOWED[kind]))}')
-
-    original_name = secure_filename(file.filename) or f'upload.{ext}'
-    # Unique on-disk name so concurrent requests never overwrite each other.
-    save_path = os.path.join(current_app.config['UPLOAD_FOLDER'], f'{uuid.uuid4().hex}.{ext}')
-    file.save(save_path)
+def _finish_scan(kind, detect_fn, build_payload, save_path, original_name):
+    """Run the detector on a saved file, store the result, build the response."""
     try:
         detection = detect_fn(save_path)
     except Exception:
@@ -112,6 +101,24 @@ def _run_scan(kind, detect_fn, build_payload):
     return resp
 
 
+def _run_scan(kind, detect_fn, build_payload):
+    """Upload -> detect -> store -> respond."""
+    file = request.files.get('file')
+    if file is None or not file.filename:
+        return error(400, 'missing_file', 'Send the file as multipart/form-data in the "file" field')
+
+    ext = _extension(file.filename)
+    if ext not in ALLOWED[kind]:
+        return error(415, 'invalid_file_type',
+                     f'Allowed {kind} types: {", ".join(sorted(ALLOWED[kind]))}')
+
+    original_name = secure_filename(file.filename) or f'upload.{ext}'
+    # Unique on-disk name so concurrent requests never overwrite each other.
+    save_path = os.path.join(current_app.config['UPLOAD_FOLDER'], f'{uuid.uuid4().hex}.{ext}')
+    file.save(save_path)
+    return _finish_scan(kind, detect_fn, build_payload, save_path, original_name)
+
+
 @api.get('/health')
 def health():
     return jsonify({'status': 'ok', 'service': 'axontrace', 'version': 'v1'})
@@ -119,28 +126,57 @@ def health():
 
 @api.post('/scans/image')
 def scan_image():
-    return _run_scan('image', detect_image, lambda d: {
-        k: d.get(k) for k in (
-            'eye_analysis', 'skin_analysis', 'face_geometry', 'frequency',
-            'efficientnet_score', 'resnet_score', 'svm_score', 'heatmap_url')
-    })
+    return _run_scan('image', *KINDS['image'])
 
 
 @api.post('/scans/video')
 def scan_video():
-    return _run_scan('video', detect_video, lambda d: {
-        'frames':       d.get('frames', []),
-        'frames_fake':  d.get('frames_fake', 0),
-        'frames_total': d.get('frames_total', 0),
-        'audio_path':   d.get('audio_path'),
-    })
+    return _run_scan('video', *KINDS['video'])
 
 
 @api.post('/scans/audio')
 def scan_audio():
-    return _run_scan('audio', analyze_audio, lambda d: {
-        k: d.get(k) for k in ('flatness', 'zcr', 'mfcc', 'pitch')
-    })
+    return _run_scan('audio', *KINDS['audio'])
+
+
+def _image_payload(d):
+    return {k: d.get(k) for k in (
+        'eye_analysis', 'skin_analysis', 'face_geometry', 'frequency',
+        'efficientnet_score', 'resnet_score', 'svm_score', 'heatmap_url')}
+
+
+def _video_payload(d):
+    return {
+        'frames':       d.get('frames', []),
+        'frames_fake':  d.get('frames_fake', 0),
+        'frames_total': d.get('frames_total', 0),
+        'audio_path':   d.get('audio_path'),
+    }
+
+
+def _audio_payload(d):
+    return {k: d.get(k) for k in ('flatness', 'zcr', 'mfcc', 'pitch')}
+
+
+KINDS = {
+    'image': (detect_image, _image_payload),
+    'video': (detect_video, _video_payload),
+    'audio': (analyze_audio, _audio_payload),
+}
+
+
+@api.post('/scans/url')
+def scan_url():
+    """Scan media hosted elsewhere. JSON body: {"url": "https://...", "type": "image|video|audio" (optional)}"""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error(400, 'invalid_params', 'Send a JSON body like {"url": "https://example.com/photo.jpg"}')
+    try:
+        path, name, kind = fetch_media(body.get('url'), current_app.config['UPLOAD_FOLDER'], hint=body.get('type'))
+    except UrlError as e:
+        return error(e.status, e.code, str(e))
+    detect_fn, build_payload = KINDS[kind]
+    return _finish_scan(kind, detect_fn, build_payload, path, secure_filename(name) or f'remote.{kind}')
 
 
 @api.get('/scans')

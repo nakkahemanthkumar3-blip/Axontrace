@@ -6,6 +6,8 @@ from video_utils import detect_video
 from audio_utils import analyze_audio
 from database import init_db, save_scan, get_all_scans
 from api import api as api_blueprint
+from live import live as live_blueprint
+from housekeeping import cleanup_static
 
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = 'uploads'
@@ -20,6 +22,11 @@ for _d in ('frames', 'heatmaps', 'audio'):
     os.makedirs(os.path.join(app.static_folder, _d), exist_ok=True)
 init_db()
 app.register_blueprint(api_blueprint)
+app.register_blueprint(live_blueprint)
+
+@app.before_request
+def _housekeeping():
+    cleanup_static(app.static_folder)   # throttled: runs at most every few minutes
 
 def allowed_file(filename, allowed):
     return '.' in filename and \
@@ -41,6 +48,10 @@ def video_page():
 @app.route('/audio')
 def audio_page():
     return render_template('audio.html')
+
+@app.route('/live')
+def live_page():
+    return render_template('live.html')
 
 @app.route('/history')
 def history():
