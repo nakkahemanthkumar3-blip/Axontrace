@@ -94,7 +94,7 @@ def _run_scan(kind, detect_fn, build_payload):
 
     if detection.get('result') == 'ERROR':
         return error(422, 'unprocessable_media',
-                     detection.get('reason') or 'Could not analyze this file (e.g. no face found)')
+                     detection.get('reason') or f'Could not analyze this {kind} file (unreadable or unsupported content)')
 
     scan_id = save_scan_returning_id(original_name, kind, detection['result'], detection['confidence'])
     body = {

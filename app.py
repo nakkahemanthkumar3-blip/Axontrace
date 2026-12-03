@@ -16,6 +16,8 @@ ALLOWED_VIDEOS = {'mp4', 'avi', 'mov'}
 ALLOWED_AUDIO  = {'mp3', 'wav', 'ogg', 'm4a', 'webm'}
 
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+for _d in ('frames', 'heatmaps', 'audio'):
+    os.makedirs(os.path.join(app.static_folder, _d), exist_ok=True)
 init_db()
 app.register_blueprint(api_blueprint)
 

@@ -1,24 +1,25 @@
 import cv2
 import os
+import subprocess
 import numpy as np
 
 FRAMES_DIR = os.path.join("static", "frames")
 
 
 def extract_audio(video_path):
+    """Extract the audio track to static/audio/<name>.mp3 using ffmpeg."""
     try:
-        from moviepy import VideoFileClip
         audio_dir = os.path.join("static", "audio")
         os.makedirs(audio_dir, exist_ok=True)
         audio_filename = os.path.splitext(os.path.basename(video_path))[0] + ".mp3"
         audio_path = os.path.join(audio_dir, audio_filename)
-        clip = VideoFileClip(video_path)
-        if clip.audio:
-            clip.audio.write_audiofile(audio_path, logger=None)
-            clip.close()
-            return "/" + audio_path.replace("\\", "/")
-        clip.close()
-        return None
+        result = subprocess.run(
+            ["ffmpeg", "-y", "-i", video_path, "-vn", "-acodec", "libmp3lame", "-q:a", "4", audio_path],
+            capture_output=True, timeout=180
+        )
+        if result.returncode != 0 or not os.path.exists(audio_path):
+            return None  # no audio track, or ffmpeg failed
+        return "/" + audio_path.replace("\\", "/")
     except Exception as e:
         print(f"[Video] Audio extraction failed: {e}")
         return None

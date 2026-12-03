@@ -40,8 +40,9 @@ _video_model = None
 def get_video_model():
     global _video_model
     if _video_model is None:
-        path = "models/deepfake_model_video.pth"
-        if os.path.exists(path):
+        path = next((p for p in ("models/deepfake_model_video.pth", "deepfake_model_video.pth")
+                     if os.path.exists(p)), None)
+        if path:
             print("[Ensemble] Loading video model (FaceForensics)...")
             model = models.efficientnet_b0(weights=None)
             model.classifier[1] = nn.Linear(model.classifier[1].in_features, 2)

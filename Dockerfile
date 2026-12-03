@@ -1,27 +1,35 @@
 FROM python:3.11-slim
 
-WORKDIR /app
-
-RUN apt-get update && apt-get install -y \
+# ffmpeg: audio/video decoding (pydub, audio extraction). libsndfile1: librosa. libgomp1: torch/sklearn.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    libsndfile1 \
     libglib2.0-0 \
-    libsm6 \
-    libxext6 \
-    libxrender-dev \
     libgomp1 \
-    libgl1 \
-    libxcb1 \
-    libx11-6 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Hugging Face Spaces run the container as uid 1000 - own everything we write to.
+RUN useradd -m -u 1000 user
+USER user
 
-COPY . .
+ENV HOME=/home/user \
+    PATH=/home/user/.local/bin:$PATH \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    TORCH_HOME=/home/user/.cache/torch \
+    NUMBA_CACHE_DIR=/tmp/numba_cache \
+    PORT=7860
 
+WORKDIR /home/user/app
+
+COPY --chown=user requirements.txt .
+RUN pip install --user -r requirements.txt
+
+COPY --chown=user . .
 RUN mkdir -p uploads static/frames static/heatmaps static/audio
 
 EXPOSE 7860
 
-ENV PORT=7860
-
-CMD ["python", "app.py"]
+# One worker keeps memory low (models load once); threads handle concurrent requests.
+# Long timeout because video scans can take a while on CPU.
+CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:7860", "--workers", "1", "--threads", "4", "--timeout", "600"]
