@@ -8,7 +8,6 @@ import sys
 
 import cv2
 import numpy as np
-from PIL import Image
 
 sys.path.insert(0, os.getcwd())
 import contextlib  # noqa: E402
