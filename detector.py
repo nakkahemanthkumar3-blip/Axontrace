@@ -2,7 +2,7 @@ import os
 import cv2
 import numpy as np
 from biometric import run_biometric_checks
-from facecrop import crop_face
+from facecrop import crop_face_info
 from fake_detector import fake_probability
 
 # Upload scans judge one image, so the usual 0.5 cut-off applies.
@@ -11,6 +11,8 @@ UPLOAD_THRESHOLD = 0.5
 # of real webcam-like frames score above 0.99, but 32% score above 0.9). A per-frame cut-off of 0.99
 # keeps ~97% of fakes while the rolling verdict over many frames filters the remaining false alarms.
 FRAME_THRESHOLD = 0.99
+# A face box covering at least this share of the picture means it is already a close-up.
+CLOSEUP_SHARE = 0.30
 
 
 # ── FACE-SWAP DEEPFAKE DETECTOR ─────────────────────────────────────
@@ -224,18 +226,21 @@ def analyze_local(image_path):
 def detect_image(image_path, live=False):
     """Scan one image.
 
-    The face is cropped first (the model was trained on face crops; a wide webcam frame squashed to
-    224x224 is a different input). live=True is for webcam / video frames: a frame with no face is
-    reported as face_found=False instead of being judged.
+    The model was trained on close-up face photos. So:
+    - webcam/video frames (live=True) and photos where the face is small are cropped to the face first,
+      judged with the stricter per-frame cut-off; a live frame with no face is not judged at all;
+    - a photo that is already a close-up of a face is judged as it is, with the usual 0.5 cut-off.
     """
-    crop = crop_face(image_path)
+    crop, share = crop_face_info(image_path)
     face_found = crop is not None
     if live and not face_found:
         return {"result": "REAL", "confidence": 0.0, "percent": "0.0%", "face_found": False,
                 "fake_probability": None, "scores": {"model": None}}
 
+    use_crop = face_found and (live or share < CLOSEUP_SHARE)
+    threshold = FRAME_THRESHOLD if use_crop else UPLOAD_THRESHOLD
     try:
-        prob = fake_probability(crop or image_path)
+        prob = fake_probability(crop if use_crop else image_path)
     finally:
         if crop:
             try:
@@ -243,11 +248,10 @@ def detect_image(image_path, live=False):
             except OSError:
                 pass
 
-    threshold = FRAME_THRESHOLD if live else UPLOAD_THRESHOLD
     result = "FAKE" if prob >= threshold else "REAL"
     confidence = prob if result == "FAKE" else 1.0 - prob
     biometric = run_biometric_checks(image_path)       # shown as detail cards, not used for the verdict
-    print(f"[Detector] live={live} face={face_found} fake_probability={prob:.4f} -> {result}")
+    print(f"[Detector] live={live} face={face_found} share={share:.2f} cropped={use_crop} fake_probability={prob:.4f} -> {result}")
 
     return {
         "result":             result,
@@ -264,5 +268,5 @@ def detect_image(image_path, live=False):
         "svm_score":          "Yes" if face_found else "No (whole image used)",   # "Face found" card
         "heatmap_url":        None,
         "face_found":         face_found,
-        "scores": {"model": round(prob, 4), "threshold": threshold},
+        "scores": {"model": round(prob, 4), "threshold": threshold, "cropped": use_crop},
     }

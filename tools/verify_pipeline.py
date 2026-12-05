@@ -36,6 +36,7 @@ def run(path, live_mode):
 ds = load_dataset('Hemg/deepfake-and-real-images', split='train', streaming=True).shuffle(seed=7, buffer_size=2000)
 want = {0: N, 1: N}
 up = {0: [], 1: []}      # label -> [(is_fake_pred)]
+paths = {0: [], 1: []}   # label -> [was the face cropped?]
 fr = {0: [], 1: []}      # label -> [fake_probability or None]
 for row in ds:
     lab = row['label']                       # 0 = Fake, 1 = Real
@@ -44,13 +45,16 @@ for row in ds:
     want[lab] -= 1
     pil = row['image'].convert('RGB')
     pil.save('u.jpg', quality=95)
-    up[lab].append(run('u.jpg', False)['result'] == 'FAKE')
+    d = run('u.jpg', False)
+    up[lab].append(d['result'] == 'FAKE')
+    paths[lab].append(d['scores']['cropped'])
     cv2.imwrite('w.jpg', webcam_frame(pil), [cv2.IMWRITE_JPEG_QUALITY, 85])
     fr[lab].append(run('w.jpg', True)['fake_probability'])
     if sum(want.values()) == 0:
         break
 
 print('\n== Upload mode (clean photos, cut-off 0.5)')
+print(f"photos treated as close-ups (not cropped): real {1 - np.mean(paths[1]):.0%}, fake {1 - np.mean(paths[0]):.0%}")
 print(f"real flagged FAKE: {np.mean(up[1]):.0%}   fakes caught: {np.mean(up[0]):.0%}   (n={len(up[0])}+{len(up[1])})")
 
 print('\n== Live mode, per frame (simulated webcam frames, cut-off 0.99)')
