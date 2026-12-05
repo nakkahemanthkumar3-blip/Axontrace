@@ -31,3 +31,17 @@ docker run -p 7860:7860 axontrace
 ```bash
 curl -F "file=@face.jpg" http://localhost:5000/api/v1/scans/image
 ```
+
+## Tests and CI/CD
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q          # 37 tests; detectors are stubbed, no GPU or weights needed
+```
+
+`.github/workflows/ci.yml` runs on every push and pull request: lint, tests, and a Docker build.
+Pushes to `main` that pass then deploy to the Hugging Face Space in one commit (model weights on the
+Space are never touched) and wait for `/api/v1/health` to answer.
+
+One-time setup: add a repository secret named `HF_TOKEN` (a Hugging Face token with write access to the
+Space) under Settings -> Secrets and variables -> Actions.

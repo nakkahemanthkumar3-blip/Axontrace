@@ -1,6 +1,5 @@
 import cv2
 import numpy as np
-from PIL import Image
 
 def detect_face(image_path):
     img = cv2.imread(image_path)
