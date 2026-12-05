@@ -14,6 +14,8 @@ from datasets import load_dataset
 
 sys.path.insert(0, os.getcwd())
 import detector  # noqa: E402
+from facecrop import crop_face_info  # noqa: E402
+from fake_detector import fake_probability  # noqa: E402
 import live  # noqa: E402
 
 N = int(os.environ.get('N_PER_CLASS', '100'))
@@ -35,6 +37,7 @@ def run(path, live_mode):
 
 ds = load_dataset('Hemg/deepfake-and-real-images', split='train', streaming=True).shuffle(seed=7, buffer_size=2000)
 want = {0: N, 1: N}
+sweep = {0: [], 1: []}   # label -> [(share, p_whole, p_crop or None)]
 up = {0: [], 1: []}      # label -> [(is_fake_pred)]
 paths = {0: [], 1: []}   # label -> [was the face cropped?]
 fr = {0: [], 1: []}      # label -> [fake_probability or None]
@@ -45,6 +48,13 @@ for row in ds:
     want[lab] -= 1
     pil = row['image'].convert('RGB')
     pil.save('u.jpg', quality=95)
+    c, share = crop_face_info('u.jpg')
+    with contextlib.redirect_stdout(io.StringIO()):
+        pw = fake_probability('u.jpg')
+        pc = fake_probability(c) if c else None
+    sweep[lab].append((share, pw, pc))
+    if c:
+        os.remove(c)
     d = run('u.jpg', False)
     up[lab].append(d['result'] == 'FAKE')
     paths[lab].append(d['scores']['cropped'])
@@ -56,6 +66,19 @@ for row in ds:
 print('\n== Upload mode (clean photos, cut-off 0.5)')
 print(f"photos treated as close-ups (not cropped): real {1 - np.mean(paths[1]):.0%}, fake {1 - np.mean(paths[0]):.0%}")
 print(f"real flagged FAKE: {np.mean(up[1]):.0%}   fakes caught: {np.mean(up[0]):.0%}   (n={len(up[0])}+{len(up[1])})")
+
+print('\n== Upload sweep: treat a photo as a close-up (judge whole image at 0.5) when the face box covers at least C of it,')
+print('   otherwise crop to the face and use 0.99')
+shares = [x[0] for lab in (0, 1) for x in sweep[lab] if x[2] is not None]
+print(f"face-box share quantiles (10/25/50/75/90%): {np.round(np.quantile(shares, [.1, .25, .5, .75, .9]), 3).tolist()}")
+for C in (0.0, 0.05, 0.08, 0.12, 0.2, 0.3, 1.01):
+    out = []
+    for lab in (1, 0):
+        flags = []
+        for share, pw, pc in sweep[lab]:
+            flags.append((pc >= 0.99) if (pc is not None and share < C) else (pw >= 0.5))
+        out.append(np.mean(flags))
+    print(f"C={C:4.2f}: real flagged FAKE {out[0]:4.0%}   fakes caught {out[1]:4.0%}")
 
 print('\n== Live mode, per frame (simulated webcam frames, cut-off 0.99)')
 for lab, name in ((1, 'real'), (0, 'fake')):
