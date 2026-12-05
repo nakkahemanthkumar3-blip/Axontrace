@@ -12,7 +12,7 @@ UPLOAD_THRESHOLD = 0.5
 # keeps ~97% of fakes while the rolling verdict over many frames filters the remaining false alarms.
 FRAME_THRESHOLD = 0.99
 # A face box covering at least this share of the picture means it is already a close-up.
-CLOSEUP_SHARE = 0.30
+CLOSEUP_SHARE = 0.12
 
 
 # ── FACE-SWAP DEEPFAKE DETECTOR ─────────────────────────────────────

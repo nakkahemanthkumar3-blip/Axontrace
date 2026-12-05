@@ -45,3 +45,20 @@ Space are never touched) and wait for `/api/v1/health` to answer.
 
 One-time setup: add a repository secret named `HF_TOKEN` (a Hugging Face token with write access to the
 Space) under Settings -> Secrets and variables -> Actions.
+
+## Detector accuracy (measured)
+
+The detector is a pretrained ViT classifier (`dima806/deepfake_vs_real_image_detection`) applied to a
+face crop. The earlier EfficientNet weights measured at chance level (AUC 0.53) and were replaced.
+Numbers below come from `tools/verify_pipeline.py` (a manual GitHub Actions workflow) on 100 real + 100 fake
+faces from `Hemg/deepfake-and-real-images`:
+
+| Mode | Real wrongly flagged | Fakes caught |
+|---|---|---|
+| Upload, close-up photos (cut-off 0.5) | 1-2% | 99% |
+| Live, per simulated webcam frame (cut-off 0.99) | 13% | 94% |
+| Live, 10-frame verdict | 0% | 100% |
+
+Limits to keep in mind: these are the same kind of photos the model was trained on, and the "webcam" frames are
+simulated, so real-world accuracy on new generators or unusual cameras will be lower. Re-run the workflow
+with your own images before relying on a result.
