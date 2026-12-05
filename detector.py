@@ -216,17 +216,28 @@ def analyze_local(image_path):
 
 
 # ── MAIN DETECT FUNCTION ────────────────────────────────────────────
-def detect_image(image_path):
-    print(f"\n[Detector] Scanning: {image_path}")
+def detect_image(image_path, live=False):
+    """Scan one image.
+
+    live=True is for webcam / video-feed frames. The hand-tuned "local" and
+    "face-swap" heuristics below were calibrated on sharp still photos: on a soft,
+    JPEG-compressed webcam frame they score even a real face as ~0.7 and force a
+    FAKE verdict no matter what the model says. So live mode uses only the trained
+    model plus the biometric checks, and skips the heatmap.
+    """
+    print(f"\n[Detector] Scanning: {image_path} (live={live})")
 
     ensemble  = ensemble_detect(image_path)
     biometric = run_biometric_checks(image_path)
     bio_score  = biometric["biometric_score"]
     face_found = biometric["face_found"]
 
-    # Run all 3 detectors
-    local_score,    local_reason    = analyze_local(image_path)
-    faceswap_score, faceswap_reason = detect_faceswap(image_path)
+    if live:
+        local_score, local_reason       = 0.0, "Skipped for live frames"
+        faceswap_score, faceswap_reason = 0.0, "Skipped for live frames"
+    else:
+        local_score,    local_reason    = analyze_local(image_path)
+        faceswap_score, faceswap_reason = detect_faceswap(image_path)
 
     # Take strongest signal from local + faceswap
     combined_local = max(local_score, faceswap_score)
@@ -237,7 +248,9 @@ def detect_image(image_path):
                           else 1.0 - ensemble["confidence"]
 
     # ── Smart weight fusion ─────────────────────────────────────
-    if face_found:
+    if live:
+        final_score = ensemble_fake_score * 0.80 + bio_score * 0.20 if face_found else ensemble_fake_score
+    elif face_found:
         if combined_local >= 0.65:
             # Strong local signal (animation or face-swap)
             final_score = (ensemble_fake_score * 0.30) + \
@@ -270,10 +283,11 @@ def detect_image(image_path):
     # ── Grad-CAM ────────────────────────────────────────────────
     heatmap_url = None
     try:
-        heatmap_filename = "heatmap_" + os.path.basename(image_path)
-        heatmap_path = os.path.join("static", "heatmaps", heatmap_filename)
-        if generate_gradcam(image_path, heatmap_path):
-            heatmap_url = f"/static/heatmaps/{heatmap_filename}"
+        if not live:
+            heatmap_filename = "heatmap_" + os.path.basename(image_path)
+            heatmap_path = os.path.join("static", "heatmaps", heatmap_filename)
+            if generate_gradcam(image_path, heatmap_path):
+                heatmap_url = f"/static/heatmaps/{heatmap_filename}"
     except Exception as e:
         print(f"[Detector] Heatmap failed: {e}")
 
@@ -290,5 +304,13 @@ def detect_image(image_path):
         "resnet_score":       ensemble["resnet_score"],
         "svm_score":          ensemble["svm_score"],
         "openai_reason":      local_reason,
-        "heatmap_url":        heatmap_url
+        "heatmap_url":        heatmap_url,
+        "face_found":         face_found,
+        "scores": {
+            "model":    round(ensemble_fake_score, 3),
+            "local":    round(local_score, 3),
+            "faceswap": round(faceswap_score, 3),
+            "biometric": round(bio_score, 3),
+            "final":    round(final_score, 3),
+        },
     }

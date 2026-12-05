@@ -25,7 +25,8 @@ STATE = {
 
 
 def _make(kind):
-    def fn(_path):
+    def fn(_path, **kwargs):
+        STATE.setdefault('calls', []).append((kind, kwargs))
         if STATE['raise'] == kind:
             raise RuntimeError('boom')
         return dict(STATE[kind])
@@ -69,6 +70,7 @@ def client():
 def reset_state():
     import live
     STATE['raise'] = None
+    STATE['calls'] = []
     STATE['image'] = {'result': 'REAL', 'confidence': 0.9, 'percent': '90.0%'}
     STATE['video'] = {'result': 'FAKE', 'confidence': 0.8, 'percent': '80.0%', 'frames': [], 'frames_fake': 4, 'frames_total': 5}
     STATE['audio'] = {'result': 'REAL', 'confidence': 0.7, 'percent': '70.0%', 'fake_score': 0.3}

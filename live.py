@@ -4,7 +4,8 @@ Designed for streams: a browser camera/microphone, or any external system that
 pushes frames or exposes a snapshot URL. Each call scans one frame / audio chunk,
 and the server keeps a rolling window per session so the verdict is stable.
 
-POST   /api/v1/live/frame     multipart "file" (jpg/png/webp)  OR  JSON {"url": "..."} (external snapshot)
+POST   /api/v1/live/frame     (frames with no face are reported as {"no_face": true} and ignored)
+                              multipart "file" (jpg/png/webp)  OR  JSON {"url": "..."} (external snapshot)
 POST   /api/v1/live/audio     multipart "file" (webm/ogg/wav/mp3/m4a chunk of a few seconds)
 GET    /api/v1/live/session/<id>
 DELETE /api/v1/live/session/<id>
@@ -132,7 +133,7 @@ def live_frame():
         return _err(429, 'busy', 'Server is busy - skip this frame', Retry_After='1')
     try:
         try:
-            detection = detect_image(path)
+            detection = detect_image(path, live=True)
         except Exception:
             current_app.logger.exception('live frame failed')
             return _err(500, 'scan_failed', 'The detector failed to process this frame')
@@ -144,6 +145,14 @@ def live_frame():
     if detection.get('result') == 'ERROR':
         return _err(422, 'unprocessable_media', 'Could not analyze this frame')
 
+    if detection.get('face_found') is False:
+        # Nothing to judge (wall, ceiling, person out of frame): don't let it move the verdict.
+        with _sessions_lock:
+            existing = _sessions.get(f'{session}:image')
+            summary = _summary(existing) if existing else None
+        return jsonify({'session': session, 'kind': 'image', 'ts': int(time.time()),
+                        'no_face': True, 'stream': summary})
+
     conf = detection['confidence']
     fake_score = conf if detection['result'] == 'FAKE' else 1.0 - conf
     summary = _push(f'{session}:image', 'image', fake_score)
@@ -152,6 +161,7 @@ def live_frame():
         'result': detection['result'], 'percent': detection['percent'], 'confidence': conf,
         'fake_score': round(fake_score, 4),
         'details': {k: detection.get(k) for k in ('eye_analysis', 'skin_analysis', 'face_geometry', 'frequency')},
+        'scores': detection.get('scores'),
         'stream': summary,
     })
 

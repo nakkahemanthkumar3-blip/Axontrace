@@ -206,6 +206,7 @@ async function guarded(fn) {
     const out = await fn();
     if (mine !== flightId) return;   // stopped or restarted while this was in flight - ignore it
     if (out && out.skipped) setStatus('Server busy — skipped one check');
+    else if (out && out.no_face) { errStreak = 0; setStatus('No face found in this frame — face the camera in good light'); if (out.stream) showStream(out); }
     else if (out) { errStreak = 0; setStatus(''); showStream(out); }
   } catch (e) {
     if (mine !== flightId) return;
@@ -252,7 +253,7 @@ function showStream(r) {
     card.append(l, v); grid.appendChild(card);
   });
 
-  if (r.ts) addLog(kind, r.result, r.percent);
+  if (r.ts && r.result) addLog(kind, r.result, r.percent);
 }
 
 function addLog(kind, result, percent) {

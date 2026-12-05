@@ -89,3 +89,24 @@ def test_snapshot_url_to_private_host_blocked(client):
     r = client.post('/api/v1/live/frame', json={'url': 'http://127.0.0.1/cam.jpg', 'session': 'x'})
     assert r.status_code == 400
     assert r.get_json()['error']['code'] == 'blocked_host'
+
+
+def test_live_frames_use_live_mode(client):
+    frame(client)
+    assert ('image', {'live': True}) in STATE['calls']
+
+
+def test_no_face_frames_do_not_move_the_verdict(client):
+    for _ in range(3):
+        frame(client, 'nf')
+    STATE['image'] = {'result': 'FAKE', 'confidence': 0.99, 'percent': '99.0%', 'face_found': False}
+    for _ in range(5):
+        r = frame(client, 'nf').get_json()
+        assert r['no_face'] is True
+        assert r['stream']['verdict'] == 'REAL' and r['stream']['n'] == 3
+
+
+def test_no_face_before_any_sample(client):
+    STATE['image'] = {'result': 'REAL', 'confidence': 0.5, 'percent': '50.0%', 'face_found': False}
+    r = frame(client, 'fresh').get_json()
+    assert r['no_face'] is True and r['stream'] is None

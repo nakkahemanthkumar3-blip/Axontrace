@@ -86,3 +86,11 @@ curl -H "Content-Type: application/json" -d '{"url":"https://example.com/camera/
 
 At most 2 scans run at once. When the server is busy it answers `429 busy` - drop that frame and send the next one.
 The web version of all this is the **Live** page (`/live`): camera, microphone, and external feed tabs.
+
+### Live frames: what is different from uploads
+
+- Live frames are scored by the trained model plus the biometric checks only. The still-photo heuristics
+  (synthetic-scene and face-swap rules) are skipped, because soft, compressed webcam frames trigger them
+  even for real faces. No Grad-CAM heatmap is produced.
+- A frame with no detectable face returns `{"no_face": true, "stream": ...}` and does not change the verdict.
+- Responses include `scores` (`model`, `biometric`, `final`) so you can see what drove a result.
