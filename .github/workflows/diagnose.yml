@@ -26,13 +26,5 @@ jobs:
         run: |
           pip install -q torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q -r requirements.txt datasets huggingface_hub transformers
-      - name: Fetch the real model weights from the Space
-        run: |
-          python - <<'PY'
-          import os, shutil
-          from huggingface_hub import hf_hub_download
-          for f in ("deepfake_model.pth", "deepfake_model_video.pth"):
-              shutil.copy(hf_hub_download("Hemanth996/deepshield", f, repo_type="space", token=os.environ["HF_TOKEN"]), f)
-          PY
       - name: Measure
         run: python ${{ inputs.script }}

@@ -118,7 +118,7 @@ select.field{width:auto;min-width:110px;}
       <select class="field" id="camInterval"><option value="2">2 s</option><option value="3" selected>3 s</option><option value="5">5 s</option></select>
       <button class="live-btn" id="camBtn">START</button>
     </div>
-    <div class="hint">Frames are sent to the detector while the camera is on. The verdict uses the last 10 checks, so a single odd frame won't flip it.</div>
+    <div class="hint">Frames are sent to the detector while the camera is on. The verdict uses the last 10 checks, so a single odd frame won't flip it. Face the camera in good light: frames with no face are ignored.</div>
   </div>
 
   <!-- MICROPHONE -->
@@ -170,7 +170,7 @@ select.field{width:auto;min-width:110px;}
 
 <script>
 const API = '/api/v1';
-const THRESH = { image: 0.45, audio: 0.35 };
+const THRESH = { image: 0.99, audio: 0.35 };
 const $ = id => document.getElementById(id);
 
 let mode = 'camera', session = '', running = false, busy = false, flightId = 0, errStreak = 0;

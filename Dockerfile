@@ -17,6 +17,7 @@ ENV HOME=/home/user \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     TORCH_HOME=/home/user/.cache/torch \
+    HF_HOME=/home/user/.cache/huggingface \
     NUMBA_CACHE_DIR=/tmp/numba_cache \
     PORT=7860
 
@@ -24,6 +25,9 @@ WORKDIR /home/user/app
 
 COPY --chown=user requirements.txt .
 RUN pip install --user -r requirements.txt
+
+# Bake the deepfake model into the image so the first scan doesn't wait on a 340 MB download.
+RUN python -c "from transformers import AutoImageProcessor, AutoModelForImageClassification as M; n='dima806/deepfake_vs_real_image_detection'; AutoImageProcessor.from_pretrained(n); M.from_pretrained(n)"
 
 COPY --chown=user . .
 RUN mkdir -p uploads static/frames static/heatmaps static/audio

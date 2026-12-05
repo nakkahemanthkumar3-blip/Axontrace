@@ -2,10 +2,15 @@ import os
 import cv2
 import numpy as np
 from biometric import run_biometric_checks
-from ensemble import ensemble_detect
-from gradcam import generate_gradcam
+from facecrop import crop_face
+from fake_detector import fake_probability
 
-FAKE_THRESHOLD = 0.46
+# Upload scans judge one image, so the usual 0.5 cut-off applies.
+UPLOAD_THRESHOLD = 0.5
+# Live and video frames are compressed and soft, which pushes real faces toward "fake" (measured: 14%
+# of real webcam-like frames score above 0.99, but 32% score above 0.9). A per-frame cut-off of 0.99
+# keeps ~97% of fakes while the rolling verdict over many frames filters the remaining false alarms.
+FRAME_THRESHOLD = 0.99
 
 
 # ── FACE-SWAP DEEPFAKE DETECTOR ─────────────────────────────────────
@@ -219,98 +224,45 @@ def analyze_local(image_path):
 def detect_image(image_path, live=False):
     """Scan one image.
 
-    live=True is for webcam / video-feed frames. The hand-tuned "local" and
-    "face-swap" heuristics below were calibrated on sharp still photos: on a soft,
-    JPEG-compressed webcam frame they score even a real face as ~0.7 and force a
-    FAKE verdict no matter what the model says. So live mode uses only the trained
-    model plus the biometric checks, and skips the heatmap.
+    The face is cropped first (the model was trained on face crops; a wide webcam frame squashed to
+    224x224 is a different input). live=True is for webcam / video frames: a frame with no face is
+    reported as face_found=False instead of being judged.
     """
-    print(f"\n[Detector] Scanning: {image_path} (live={live})")
+    crop = crop_face(image_path)
+    face_found = crop is not None
+    if live and not face_found:
+        return {"result": "REAL", "confidence": 0.0, "percent": "0.0%", "face_found": False,
+                "fake_probability": None, "scores": {"model": None}}
 
-    ensemble  = ensemble_detect(image_path)
-    biometric = run_biometric_checks(image_path)
-    bio_score  = biometric["biometric_score"]
-    face_found = biometric["face_found"]
-
-    if live:
-        local_score, local_reason       = 0.0, "Skipped for live frames"
-        faceswap_score, faceswap_reason = 0.0, "Skipped for live frames"
-    else:
-        local_score,    local_reason    = analyze_local(image_path)
-        faceswap_score, faceswap_reason = detect_faceswap(image_path)
-
-    # Take strongest signal from local + faceswap
-    combined_local = max(local_score, faceswap_score)
-    if faceswap_score > local_score:
-        local_reason = faceswap_reason
-
-    ensemble_fake_score = ensemble["confidence"] if ensemble["result"] == "FAKE" \
-                          else 1.0 - ensemble["confidence"]
-
-    # ── Smart weight fusion ─────────────────────────────────────
-    if live:
-        final_score = ensemble_fake_score * 0.80 + bio_score * 0.20 if face_found else ensemble_fake_score
-    elif face_found:
-        if combined_local >= 0.65:
-            # Strong local signal (animation or face-swap)
-            final_score = (ensemble_fake_score * 0.30) + \
-                          (combined_local       * 0.55) + \
-                          (bio_score            * 0.15)
-            print(f"[Detector] High signal — 30% model + 55% local + 15% bio")
-        elif faceswap_score >= 0.35:
-            # Moderate face-swap signal
-            final_score = (ensemble_fake_score * 0.40) + \
-                          (faceswap_score       * 0.45) + \
-                          (bio_score            * 0.15)
-            print(f"[Detector] Face-swap signal — 40% model + 45% faceswap + 15% bio")
-        else:
-            final_score = (ensemble_fake_score * 0.60) + \
-                          (combined_local       * 0.25) + \
-                          (bio_score            * 0.15)
-            print(f"[Detector] Normal — 60% model + 25% local + 15% bio")
-    else:
-        if combined_local >= 0.65:
-            final_score = (ensemble_fake_score * 0.35) + (combined_local * 0.65)
-        else:
-            final_score = (ensemble_fake_score * 0.60) + (combined_local * 0.40)
-
-    print(f"[Detector] ensemble={ensemble_fake_score:.3f} local={local_score:.3f} faceswap={faceswap_score:.3f} final={final_score:.3f}")
-
-    result     = "FAKE" if final_score >= FAKE_THRESHOLD else "REAL"
-    confidence = final_score if result == "FAKE" else 1.0 - final_score
-    print(f"[Detector] RESULT: {result}  CONFIDENCE: {confidence*100:.1f}%\n")
-
-    # ── Grad-CAM ────────────────────────────────────────────────
-    heatmap_url = None
     try:
-        if not live:
-            heatmap_filename = "heatmap_" + os.path.basename(image_path)
-            heatmap_path = os.path.join("static", "heatmaps", heatmap_filename)
-            if generate_gradcam(image_path, heatmap_path):
-                heatmap_url = f"/static/heatmaps/{heatmap_filename}"
-    except Exception as e:
-        print(f"[Detector] Heatmap failed: {e}")
+        prob = fake_probability(crop or image_path)
+    finally:
+        if crop:
+            try:
+                os.remove(crop)
+            except OSError:
+                pass
+
+    threshold = FRAME_THRESHOLD if live else UPLOAD_THRESHOLD
+    result = "FAKE" if prob >= threshold else "REAL"
+    confidence = prob if result == "FAKE" else 1.0 - prob
+    biometric = run_biometric_checks(image_path)       # shown as detail cards, not used for the verdict
+    print(f"[Detector] live={live} face={face_found} fake_probability={prob:.4f} -> {result}")
 
     return {
         "result":             result,
         "confidence":         round(confidence, 4),
         "percent":            f"{confidence*100:.1f}%",
+        "fake_probability":   round(prob, 4),
         "eye_analysis":       biometric["eye_analysis"],
         "skin_analysis":      biometric["skin_analysis"],
         "face_geometry":      biometric["face_geometry"],
         "frequency":          biometric["frequency"],
         "face_status":        biometric["face_status"],
-        "efficientnet_score": ensemble["efficientnet_score"],
-        "resnet_score":       ensemble["resnet_score"],
-        "svm_score":          ensemble["svm_score"],
-        "openai_reason":      local_reason,
-        "heatmap_url":        heatmap_url,
+        "efficientnet_score": f"{prob*100:.1f}%",                     # "ViT detector" card
+        "resnet_score":       f"{biometric['biometric_score']*100:.1f}%",   # "Biometric" card
+        "svm_score":          "Yes" if face_found else "No (whole image used)",   # "Face found" card
+        "heatmap_url":        None,
         "face_found":         face_found,
-        "scores": {
-            "model":    round(ensemble_fake_score, 3),
-            "local":    round(local_score, 3),
-            "faceswap": round(faceswap_score, 3),
-            "biometric": round(bio_score, 3),
-            "final":    round(final_score, 3),
-        },
+        "scores": {"model": round(prob, 4), "threshold": threshold},
     }

@@ -98,67 +98,41 @@ def detect_video(video_path):
         return {"result": "ERROR", "confidence": 0, "percent": "0%",
                 "frames": [], "frames_fake": 0, "frames_total": 0, "audio_path": None}
 
-    # ── Animation detection on ALL sampled frames ──────────────
-    anim_scores = [analyze_ai_animation(fpath) for _, fpath in frame_paths]
-    avg_anim    = float(np.mean(anim_scores))
-    max_anim    = float(np.max(anim_scores))
-    print(f"[Video] Anim scores: avg={avg_anim:.3f} max={max_anim:.3f}")
-
-    # ── Per-frame detection ─────────────────────────────────────
+    # ── Per-frame detection (face frames only; the model judges faces) ──
     frame_results = []
     fake_count    = 0
+    judged        = 0
 
     for idx, (pos, fpath) in enumerate(frame_paths):
         try:
-            detection    = detect_image(fpath)
-            anim_score   = anim_scores[idx]
-
-            # Use max of model + animation for frame result
-            model_fake = detection["confidence"] if detection["result"] == "FAKE" \
-                         else 1.0 - detection["confidence"]
-
-            # If animation strong — blend it in heavily
-            if anim_score >= 0.50:
-                frame_score  = (anim_score * 0.65) + (model_fake * 0.35)
-            else:
-                frame_score  = (model_fake * 0.70) + (anim_score * 0.30)
-
-            frame_result = "FAKE" if frame_score >= 0.45 else "REAL"
-            frame_conf   = frame_score if frame_result == "FAKE" else 1.0 - frame_score
-
-            frame_results.append({
-                "frame_num":  idx + 1,
-                "result":     frame_result,
-                "confidence": f"{frame_conf * 100:.1f}%",
-                "thumb_url":  f"/static/frames/frame_{pos}.jpg"
-            })
-            if frame_result == "FAKE":
-                fake_count += 1
-
+            detection = detect_image(fpath, live=True)
         except Exception as e:
             print(f"[Video] Frame {idx+1} error: {e}")
+            continue
+        thumb = f"/static/frames/frame_{pos}.jpg"
+        if not detection.get("face_found"):
+            frame_results.append({"frame_num": idx + 1, "result": "NO FACE", "confidence": "-", "thumb_url": thumb})
+            continue
+        judged += 1
+        if detection["result"] == "FAKE":
+            fake_count += 1
+        frame_results.append({
+            "frame_num":  idx + 1,
+            "result":     detection["result"],
+            "confidence": detection["percent"],
+            "thumb_url":  thumb,
+        })
 
-    if not frame_results:
-        return {"result": "ERROR", "confidence": 0, "percent": "0%",
-                "frames": [], "frames_fake": 0, "frames_total": 0, "audio_path": None}
+    if judged == 0:
+        return {"result": "ERROR", "reason": "No face was found in the sampled frames of this video",
+                "confidence": 0, "percent": "0%", "frames": frame_results,
+                "frames_fake": 0, "frames_total": len(frame_results), "audio_path": None}
 
-    fake_ratio = fake_count / len(frame_results)
-
-    # ── Final verdict — use max_anim as strong signal ───────────
-    # If ANY frame has very high animation score → strong FAKE signal
-    if max_anim >= 0.75:
-        final_score = (max_anim * 0.55) + (avg_anim * 0.20) + (fake_ratio * 0.25)
-        print(f"[Video] High anim detected: max={max_anim:.3f} avg={avg_anim:.3f} fake_ratio={fake_ratio:.3f} → {final_score:.3f}")
-    elif avg_anim >= 0.45:
-        final_score = (avg_anim * 0.50) + (fake_ratio * 0.50)
-        print(f"[Video] Moderate anim: avg={avg_anim:.3f} → {final_score:.3f}")
-    else:
-        final_score = fake_ratio
-        print(f"[Video] Model only: fake_ratio={fake_ratio:.3f}")
-
-    result     = "FAKE" if final_score >= 0.40 else "REAL"
-    confidence = final_score if result == "FAKE" else 1.0 - final_score
-    print(f"[Video] RESULT: {result}  CONFIDENCE: {confidence*100:.1f}%")
+    # The verdict is the share of face frames flagged: a few false alarms on a real video stay below it.
+    fake_ratio = fake_count / judged
+    result     = "FAKE" if fake_ratio >= 0.5 else "REAL"
+    confidence = fake_ratio if result == "FAKE" else 1.0 - fake_ratio
+    print(f"[Video] {fake_count}/{judged} face frames flagged -> {result} ({confidence*100:.1f}%)")
 
     audio_path = extract_audio(video_path)
 

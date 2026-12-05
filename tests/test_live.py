@@ -22,13 +22,13 @@ def test_verdict_waits_for_three_samples(client):
 def test_one_odd_frame_does_not_flip_verdict(client):
     for _ in range(4):
         frame(client)
-    STATE['image'] = {'result': 'FAKE', 'confidence': 0.9, 'percent': '90.0%'}
+    STATE['image'] = {'result': 'FAKE', 'confidence': 0.995, 'percent': '99.5%', 'fake_probability': 0.995}
     s = frame(client).get_json()['stream']
-    assert s['verdict'] == 'REAL'          # 1 fake of 5 -> average still below 0.45
+    assert s['verdict'] == 'REAL'          # 1 flagged frame of 5 -> below the 50% share
 
 
 def test_sustained_fakes_flip_verdict(client):
-    STATE['image'] = {'result': 'FAKE', 'confidence': 0.9, 'percent': '90.0%'}
+    STATE['image'] = {'result': 'FAKE', 'confidence': 0.995, 'percent': '99.5%', 'fake_probability': 0.995}
     last = None
     for _ in range(4):
         last = frame(client).get_json()['stream']
@@ -99,7 +99,7 @@ def test_live_frames_use_live_mode(client):
 def test_no_face_frames_do_not_move_the_verdict(client):
     for _ in range(3):
         frame(client, 'nf')
-    STATE['image'] = {'result': 'FAKE', 'confidence': 0.99, 'percent': '99.0%', 'face_found': False}
+    STATE['image'] = {'result': 'FAKE', 'confidence': 0.99, 'percent': '99.0%', 'face_found': False, 'fake_probability': None}
     for _ in range(5):
         r = frame(client, 'nf').get_json()
         assert r['no_face'] is True
@@ -110,3 +110,19 @@ def test_no_face_before_any_sample(client):
     STATE['image'] = {'result': 'REAL', 'confidence': 0.5, 'percent': '50.0%', 'face_found': False}
     r = frame(client, 'fresh').get_json()
     assert r['no_face'] is True and r['stream'] is None
+
+
+def test_frames_below_the_cutoff_are_not_flagged(client):
+    # a face that scores 0.9 on every frame is not "flagged" (cut-off is 0.99), so the verdict stays REAL
+    STATE['image'] = {'result': 'REAL', 'confidence': 0.1, 'percent': '10.0%', 'fake_probability': 0.9}
+    last = None
+    for _ in range(5):
+        last = frame(client, 'sub').get_json()['stream']
+    assert last['verdict'] == 'REAL'
+
+
+def test_verdict_flips_at_half_flagged(client):
+    for p in (0.995, 0.995, 0.995, 0.1, 0.1, 0.1):          # 3 of 6 flagged = 50% -> FAKE
+        STATE['image'] = {'result': 'FAKE' if p > .9 else 'REAL', 'confidence': 0.9, 'percent': '90.0%', 'fake_probability': p}
+        last = frame(client, 'half').get_json()['stream']
+    assert last['verdict'] == 'FAKE' and last['percent'] == '50.0%'

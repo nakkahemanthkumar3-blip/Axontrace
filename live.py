@@ -34,7 +34,8 @@ MIN_FOR_VERDICT = 3    # results needed before a verdict is given
 MAX_SESSIONS = 200
 SESSION_TTL = 30 * 60
 MAX_FRAME_BYTES = 8 * 1024 * 1024
-THRESHOLD = {'image': 0.45, 'audio': 0.35}   # same cut-offs the detectors use
+THRESHOLD = {'image': 0.99, 'audio': 0.35}   # image: per-frame cut-off for 'looks fake' (see detector.FRAME_THRESHOLD)
+IMAGE_FLAGGED_SHARE = 0.5                     # image verdict is FAKE when at least this share of recent frames is flagged
 
 _sessions = {}
 _sessions_lock = threading.Lock()
@@ -76,11 +77,20 @@ def _summary(s):
     scores = list(s['scores'])
     n = len(scores)
     avg = sum(scores) / n if n else 0.0
-    if n < MIN_FOR_VERDICT:
-        verdict = 'ANALYZING'
+    if s['kind'] == 'image':
+        # Compressed webcam frames raise the odd real face above the cut-off, so judge the share of flagged frames.
+        share = sum(1 for x in scores if x >= THRESHOLD['image']) / n if n else 0.0
+        if n < MIN_FOR_VERDICT:
+            verdict = 'ANALYZING'
+        else:
+            verdict = 'FAKE' if share >= IMAGE_FLAGGED_SHARE else 'REAL'
+        fake_conf = share if verdict == 'FAKE' else 1.0 - share
     else:
-        verdict = 'FAKE' if avg + 1e-9 >= THRESHOLD[s['kind']] else 'REAL'   # epsilon: float averages like 0.35*3/3
-    fake_conf = avg if verdict == 'FAKE' else 1.0 - avg
+        if n < MIN_FOR_VERDICT:
+            verdict = 'ANALYZING'
+        else:
+            verdict = 'FAKE' if avg + 1e-9 >= THRESHOLD[s['kind']] else 'REAL'   # epsilon: float averages like 0.35*3/3
+        fake_conf = avg if verdict == 'FAKE' else 1.0 - avg
     return {
         'n': n, 'window': WINDOW, 'total': s['total'], 'verdict': verdict,
         'avg_fake_score': round(avg, 4),
@@ -153,12 +163,14 @@ def live_frame():
         return jsonify({'session': session, 'kind': 'image', 'ts': int(time.time()),
                         'no_face': True, 'stream': summary})
 
-    conf = detection['confidence']
-    fake_score = conf if detection['result'] == 'FAKE' else 1.0 - conf
+    fake_score = detection.get('fake_probability')
+    if fake_score is None:
+        conf = detection['confidence']
+        fake_score = conf if detection['result'] == 'FAKE' else 1.0 - conf
     summary = _push(f'{session}:image', 'image', fake_score)
     return jsonify({
         'session': session, 'kind': 'image', 'ts': int(time.time()),
-        'result': detection['result'], 'percent': detection['percent'], 'confidence': conf,
+        'result': detection['result'], 'percent': detection['percent'], 'confidence': detection['confidence'],
         'fake_score': round(fake_score, 4),
         'details': {k: detection.get(k) for k in ('eye_analysis', 'skin_analysis', 'face_geometry', 'frequency')},
         'scores': detection.get('scores'),
