@@ -142,7 +142,7 @@ def scan_audio():
 def _image_payload(d):
     return {k: d.get(k) for k in (
         'eye_analysis', 'skin_analysis', 'face_geometry', 'frequency',
-        'efficientnet_score', 'resnet_score', 'svm_score', 'heatmap_url')}
+        'model_score', 'biometric_score', 'face_used')}
 
 
 def _video_payload(d):

@@ -452,10 +452,6 @@
       <span class="mscore" id="svm-score">—</span>
     </div>
 
-    <div id="heatmap-wrap">
-      <div class="section-title">Grad-CAM Heatmap</div>
-      <img id="heatmap-img" src="" alt="Grad-CAM Heatmap"/>
-    </div>
 
     <div class="action-row">
       <button class="btn-outline accent" id="scan-again-btn">🔄 SCAN ANOTHER</button>
@@ -545,14 +541,10 @@
     document.getElementById('geo-val').textContent  = data.face_geometry || 'N/A';
     document.getElementById('freq-val').textContent = data.frequency     || 'N/A';
 
-    document.getElementById('eff-score').textContent = data.efficientnet_score || 'N/A';
-    document.getElementById('res-score').textContent = data.resnet_score       || 'N/A';
-    document.getElementById('svm-score').textContent = data.svm_score          || 'N/A';
+    document.getElementById('eff-score').textContent = data.model_score || 'N/A';
+    document.getElementById('res-score').textContent = data.biometric_score    || 'N/A';
+    document.getElementById('svm-score').textContent = data.face_used          || 'N/A';
 
-    if(data.heatmap_url){
-      document.getElementById('heatmap-img').src = data.heatmap_url;
-      document.getElementById('heatmap-wrap').classList.add('show');
-    }
   }
 
   document.getElementById('scan-again-btn').addEventListener('click', ()=>{
@@ -564,7 +556,6 @@
     uploadCard.style.display = 'block';
     resultSec.classList.remove('show');
     document.getElementById('conf-bar').style.width = '0%';
-    document.getElementById('heatmap-wrap').classList.remove('show');
   });
 </script>
 </body>

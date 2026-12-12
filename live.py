@@ -107,12 +107,6 @@ def _remove(path):
         pass
 
 
-def _remove_heatmap(detection):
-    url = detection.get('heatmap_url')
-    if url:
-        _remove(os.path.join(current_app.static_folder, url.replace('/static/', '', 1)))
-
-
 @live.post('/frame')
 def live_frame():
     upload_dir = current_app.config['UPLOAD_FOLDER']
@@ -151,7 +145,6 @@ def live_frame():
         _slots.release()
         _remove(path)
 
-    _remove_heatmap(detection)
     if detection.get('result') == 'ERROR':
         return _err(422, 'unprocessable_media', 'Could not analyze this frame')
 

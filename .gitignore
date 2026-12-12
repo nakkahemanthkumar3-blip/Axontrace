@@ -14,3 +14,10 @@ real_and_fake_face_detection/
 # credentials - never commit
 kaggle.json
 .env
+# generated at runtime / personal media - never commit
+static/audio/
+static/frames/
+static/heatmaps/
+*.mp3
+*.wav
+*.webm

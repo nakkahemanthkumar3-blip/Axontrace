@@ -83,10 +83,9 @@ def scan_image():
         'skin_analysis':      detection.get('skin_analysis', 'N/A'),
         'face_geometry':      detection.get('face_geometry', 'N/A'),
         'frequency':          detection.get('frequency', 'N/A'),
-        'efficientnet_score': detection.get('efficientnet_score', 'N/A'),
-        'resnet_score':       detection.get('resnet_score', 'N/A'),
-        'svm_score':          detection.get('svm_score', 'N/A'),
-        'heatmap_url':        detection.get('heatmap_url', None)
+        'model_score':        detection.get('model_score', 'N/A'),
+        'biometric_score':    detection.get('biometric_score', 'N/A'),
+        'face_used':          detection.get('face_used', 'N/A')
     })
 
 @app.route('/scan/video', methods=['POST'])

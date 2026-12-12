@@ -1,7 +1,6 @@
 import cv2
 import os
 import subprocess
-import numpy as np
 
 FRAMES_DIR = os.path.join("static", "frames")
 
@@ -23,44 +22,6 @@ def extract_audio(video_path):
     except Exception as e:
         print(f"[Video] Audio extraction failed: {e}")
         return None
-
-
-def analyze_ai_animation(frame_path):
-    try:
-        img = cv2.imread(frame_path)
-        if img is None:
-            return 0.0
-
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        hsv  = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-
-        avg_sat  = float(np.mean(hsv[:, :, 1]))
-        f        = np.fft.fft2(gray)
-        fshift   = np.fft.fftshift(f)
-        freq_std = float(np.std(np.log1p(np.abs(fshift))))
-        noise    = gray.astype(float) - cv2.GaussianBlur(gray, (5, 5), 0).astype(float)
-        noise_std = float(np.std(noise))
-        b, g, r  = cv2.split(img)
-        bg_corr  = abs(float(np.corrcoef(b.flatten(), g.flatten())[0, 1]))
-        gr_corr  = abs(float(np.corrcoef(g.flatten(), r.flatten())[0, 1]))
-        avg_corr = (bg_corr + gr_corr) / 2.0
-
-        score = 0.0
-        if avg_sat > 100:    score += 0.30
-        elif avg_sat > 85:   score += 0.15
-        if freq_std > 1.40:  score += 0.25
-        elif freq_std > 1.35: score += 0.12
-        if noise_std < 3.5:  score += 0.20
-        elif noise_std < 5.0: score += 0.10
-        if avg_corr > 0.88:  score += 0.25
-        elif avg_corr > 0.82: score += 0.12
-
-        print(f"[AnimDetect] sat={avg_sat:.1f} freq={freq_std:.3f} noise={noise_std:.2f} corr={avg_corr:.3f} → {score:.3f}")
-        return min(score, 1.0)
-
-    except Exception as e:
-        print(f"[AnimDetect] Error: {e}")
-        return 0.0
 
 
 def detect_video(video_path):

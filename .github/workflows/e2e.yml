@@ -1,0 +1,20 @@
+name: E2E with real model (manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install (CPU torch)
+        run: |
+          pip install -q torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -r requirements.txt datasets
+      - name: Run the app's real image, video and audio paths
+        run: python tools/e2e_real.py

@@ -28,7 +28,7 @@ Successful scan (`201 Created`, with a `Location` header):
 {
   "id": 3, "filename": "face.jpg", "file_type": "image",
   "result": "FAKE", "percent": "93.0%", "confidence": 0.93,
-  "details": { "efficientnet_score": "...", "heatmap_url": "..." }
+  "details": { "model_score": "...", "biometric_score": "...", "face_used": "..." }
 }
 ```
 
