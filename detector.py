@@ -1,4 +1,6 @@
 import os
+
+from PIL import Image
 from biometric import run_biometric_checks
 from facecrop import crop_face_info
 from fake_detector import fake_probability
@@ -22,6 +24,13 @@ def detect_image(image_path, live=False):
       judged with the stricter per-frame cut-off; a live frame with no face is not judged at all;
     - a photo that is already a close-up of a face is judged as it is, with the usual 0.5 cut-off.
     """
+    try:
+        with Image.open(image_path) as probe:
+            probe.verify()                      # a corrupt or non-image file must not crash the scan
+    except Exception:
+        return {"result": "ERROR", "confidence": 0, "percent": "0%", "face_found": False,
+                "fake_probability": None, "scores": {"model": None}}
+
     crop, share = crop_face_info(image_path)
     face_found = crop is not None
     if live and not face_found:

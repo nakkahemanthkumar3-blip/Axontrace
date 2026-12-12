@@ -70,7 +70,8 @@ def scan_image():
     save_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
     file.save(save_path)
     detection = detect_image(save_path)
-    save_scan(filename, 'image', detection['result'], detection['confidence'])
+    if detection['result'] != 'ERROR':
+        save_scan(filename, 'image', detection['result'], detection['confidence'])
     try:
         os.remove(save_path)
     except:
