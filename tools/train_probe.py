@@ -92,7 +92,8 @@ def clip_feats(imgs):
     out = []
     for i in range(0, len(imgs), 32):
         with torch.no_grad():
-            f = clip.get_image_features(**cproc(images=imgs[i:i + 32], return_tensors='pt'))
+            px = cproc(images=imgs[i:i + 32], return_tensors='pt')['pixel_values']
+            f = clip.visual_projection(clip.vision_model(pixel_values=px).pooler_output)
         out.append(torch.nn.functional.normalize(f, dim=-1).numpy())
     return np.concatenate(out) if out else np.zeros((0, 512))
 
