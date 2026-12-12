@@ -62,3 +62,18 @@ faces from `Hemg/deepfake-and-real-images`:
 Limits to keep in mind: these are the same kind of photos the model was trained on, and the "webcam" frames are
 simulated, so real-world accuracy on new generators or unusual cameras will be lower. Re-run the workflow
 with your own images before relying on a result.
+
+### Generalization to unseen generators (measured, `tools/train_probe.py`)
+
+AUC on 150 real + 150 fake images per test set (1.0 = perfect, 0.5 = coin flip):
+
+| Test set | Deployed ViT | CLIP probe trained on GAN faces only | CLIP probe trained on GAN + two other generators (this one held out) |
+|---|---|---|---|
+| GAN-style faces (what the ViT was trained on) | 1.00 | 0.90 | n/a |
+| Stable Diffusion inpainting | 0.44 | 0.62 | 0.82 |
+| InsightFace face swap | 0.52 | 0.58 | 0.76 |
+| Stable Diffusion text-to-image | 0.48 | 0.55 | 0.74 |
+
+**Honest reading:** the deployed detector is excellent on GAN-style faces and no better than chance on diffusion and
+face-swap images. Training on more kinds of fakes helps a lot (0.5 -> 0.75-0.82) but is still far from solved, and
+webcam-style degradation lowers every number. Treat results on other generators with caution.
