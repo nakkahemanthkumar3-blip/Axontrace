@@ -6,6 +6,9 @@ on:
       n_per_class:
         description: Images per class
         default: '120'
+      save_head:
+        description: Set to 1 to save a final head (use with tools/train_probe.py)
+        default: ''
       script:
         description: Which script to run
         default: tools/diagnose_model.py
@@ -27,4 +30,12 @@ jobs:
           pip install -q torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q -r requirements.txt datasets huggingface_hub transformers
       - name: Measure
+        env:
+          SAVE_HEAD: ${{ inputs.save_head }}
         run: python ${{ inputs.script }}
+      - name: Keep the trained head (if any)
+        if: ${{ inputs.save_head != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-head
+          path: out/live_head.npz

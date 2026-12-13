@@ -166,4 +166,22 @@ for tname, fk, rl in tests:
         print(f"{tname:20s} {cond:5s} | {auc_dima(fk, rl, cond):12.3f} | {auc_probe(m_a_clean, fk, rl, cond):14.3f} | "
               f"{auc_probe(m_a_aug, fk, rl, cond):13.3f} | {auc_probe(m_loo, fk, rl, cond):40.3f}", flush=True)
 print('\n(For the GAN row the last column was trained on set A plus all three DFF generators, so it is not held-out there.)')
+
+# ── optional: save a final head trained on EVERYTHING (both halves), webcam-degraded + clean ─────────
+if os.environ.get('SAVE_HEAD'):
+    X, y = [], []
+    for name in split:
+        label = 0 if name in ('A_real', 'wiki') else 1
+        for part in ('train', 'test'):
+            for c in ('clean', 'deg'):
+                f = F[(name, part, c)]
+                X.append(f)
+                y += [label] * len(f)
+    X, y = np.concatenate(X), np.array(y)
+    sc = StandardScaler().fit(X)
+    clf = LogisticRegression(max_iter=3000, C=0.5).fit(sc.transform(X), y)
+    os.makedirs('out', exist_ok=True)
+    np.savez('out/live_head.npz', mean=sc.mean_, scale=sc.scale_, coef=clf.coef_[0], intercept=clf.intercept_,
+             backbone='openai/clip-vit-base-patch16')
+    print('saved out/live_head.npz  (train samples:', len(y), ')')
 sys.exit(0)

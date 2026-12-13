@@ -21,3 +21,4 @@ static/heatmaps/
 *.mp3
 *.wav
 *.webm
+out/
