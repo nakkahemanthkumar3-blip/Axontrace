@@ -19,3 +19,4 @@ librosa>=0.11
 pydub>=0.25.1
 audioop-lts>=0.2.1; python_version >= "3.13"  # pydub needs audioop (removed in 3.13)
 transformers>=4.44
+yt-dlp>=2025.1.1

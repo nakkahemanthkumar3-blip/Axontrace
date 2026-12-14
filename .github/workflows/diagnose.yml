@@ -31,11 +31,11 @@ jobs:
       - name: Install (CPU torch keeps this small)
         run: |
           pip install -q torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q -r requirements.txt datasets huggingface_hub transformers
+          pip install -q -r requirements.txt yt-dlp datasets huggingface_hub transformers
       - name: Measure
         env:
           SAVE_HEAD: ${{ inputs.save_head }}
-        run: python ${{ inputs.script }}
+        run: PYTHONPATH=. python ${{ inputs.script }}
       - name: Keep the trained head (if any)
         if: ${{ inputs.save_head != '' }}
         uses: actions/upload-artifact@v4

@@ -73,9 +73,31 @@ def test_type_hint_mismatch(monkeypatch, tmp_path):
     assert e.value.status == 415
 
 
-def test_video_site_page_gets_a_clear_message():
+def test_video_page_uses_the_downloader(monkeypatch, tmp_path):
+    import url_fetch
+    import video_site
+    f = tmp_path / 'clip.mp4'
+    f.write_bytes(b'x')
+    monkeypatch.setattr(video_site, 'download_clip', lambda url, d, m: (str(f), 'Clip.mp4'))
+    assert url_fetch.fetch_media('https://www.youtube.com/shorts/abc', str(tmp_path)) == (str(f), 'Clip.mp4', 'video')
+
+
+def test_video_page_failure_is_a_clean_error(monkeypatch, tmp_path):
+    import pytest
+    import url_fetch
+    import video_site
+
+    def boom(*a):
+        raise video_site.VideoSiteError('blocked')
+    monkeypatch.setattr(video_site, 'download_clip', boom)
+    with pytest.raises(url_fetch.UrlError) as e:
+        url_fetch.fetch_media('https://youtu.be/abc', str(tmp_path))
+    assert e.value.status == 502 and e.value.code == 'video_site_failed'
+
+
+def test_video_page_not_accepted_as_image(tmp_path):
     import pytest
     import url_fetch
     with pytest.raises(url_fetch.UrlError) as e:
-        url_fetch.fetch_media('https://www.youtube.com/shorts/abc', '/tmp')
-    assert e.value.code == 'not_a_media_file' and 'web page' in str(e.value.args[-1] if e.value.args else e.value)
+        url_fetch.fetch_media('https://www.youtube.com/shorts/abc', str(tmp_path), hint='image')
+    assert e.value.status == 415

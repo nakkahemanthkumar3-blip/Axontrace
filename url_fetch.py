@@ -52,14 +52,15 @@ def _allow_private():
 PAGE_HOSTS = ('youtube.com', 'youtu.be', 'instagram.com', 'facebook.com', 'fb.watch', 'tiktok.com', 'twitter.com', 'x.com')
 
 
+def is_page_host(url):
+    host = (urlparse(url).hostname or '').lower()
+    return any(host == h or host.endswith('.' + h) for h in PAGE_HOSTS)
+
+
 def _validate(url):
     parsed = urlparse(url)
     if parsed.scheme not in ('http', 'https') or not parsed.hostname:
         raise UrlError(400, 'invalid_url', 'URL must start with http:// or https://')
-    host = parsed.hostname.lower()
-    if any(host == h or host.endswith('.' + h) for h in PAGE_HOSTS):
-        raise UrlError(415, 'not_a_media_file', 'That is a video web page (YouTube, Instagram, etc.), not a media file. '
-                       'Paste a direct link that ends in .jpg, .png, .mp4, .webm, .mp3 or .wav')
     if _allow_private():
         return parsed
     try:
@@ -102,6 +103,18 @@ def fetch_media(url, dest_dir, hint=None, max_bytes=MAX_BYTES):
     url = url.strip()
     if hint is not None and hint not in ALLOWED:
         raise UrlError(400, 'invalid_params', '"type" must be one of: image, video, audio')
+
+    if is_page_host(url):
+        if hint not in (None, 'video'):
+            raise UrlError(415, 'not_a_media_file', f'Expected {hint}, but that link is a video page')
+        from video_site import VideoSiteError, download_clip
+        if urlparse(url).scheme not in ('http', 'https'):
+            raise UrlError(400, 'invalid_url', 'URL must start with http:// or https://')
+        try:
+            path, name = download_clip(url, dest_dir, max_bytes)
+        except VideoSiteError as e:
+            raise UrlError(502, 'video_site_failed', str(e))
+        return path, name, 'video'
 
     deadline = time.monotonic() + TOTAL_TIMEOUT
     resp = None
