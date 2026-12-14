@@ -5,7 +5,7 @@ import tempfile
 
 import video_site
 
-url = os.environ.get('CHECK_URL', 'https://www.youtube.com/shorts/2MEER07cmsk')
+url = os.environ.get('CHECK_URL') or 'https://www.youtube.com/shorts/2MEER07cmsk'
 try:
     path, name = video_site.download_clip(url, tempfile.mkdtemp(), 100 * 1024 * 1024)
     print('OK', name, os.path.getsize(path), 'bytes')
