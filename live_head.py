@@ -11,8 +11,6 @@ the app behaves exactly as before.
 import os
 import threading
 
-import numpy as np
-
 HEAD_PATH = os.environ.get('LIVE_HEAD_PATH', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'models', 'live_head.npz'))
 _lock = threading.Lock()
 _state = {}
@@ -25,6 +23,7 @@ def enabled():
 def _load():
     with _lock:
         if not _state:
+            import numpy as np
             import torch
             from transformers import CLIPModel, CLIPProcessor
             data = np.load(HEAD_PATH, allow_pickle=False)
@@ -40,6 +39,7 @@ def head_probability(image_path):
     if not enabled():
         return None
     try:
+        import numpy as np
         from PIL import Image
         st = _load()
         torch, d = st['torch'], st['data']
