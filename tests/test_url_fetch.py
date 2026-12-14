@@ -71,3 +71,11 @@ def test_type_hint_mismatch(monkeypatch, tmp_path):
     with pytest.raises(UrlError) as e:
         fetch_media('https://example.com/a.mp4', str(tmp_path), hint='image')
     assert e.value.status == 415
+
+
+def test_video_site_page_gets_a_clear_message():
+    import pytest
+    import url_fetch
+    with pytest.raises(url_fetch.UrlError) as e:
+        url_fetch.fetch_media('https://www.youtube.com/shorts/abc', '/tmp')
+    assert e.value.code == 'not_a_media_file' and 'web page' in str(e.value.args[-1] if e.value.args else e.value)

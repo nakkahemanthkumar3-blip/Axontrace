@@ -49,10 +49,17 @@ def _allow_private():
     return os.environ.get('ALLOW_PRIVATE_URLS') == '1'
 
 
+PAGE_HOSTS = ('youtube.com', 'youtu.be', 'instagram.com', 'facebook.com', 'fb.watch', 'tiktok.com', 'twitter.com', 'x.com')
+
+
 def _validate(url):
     parsed = urlparse(url)
     if parsed.scheme not in ('http', 'https') or not parsed.hostname:
         raise UrlError(400, 'invalid_url', 'URL must start with http:// or https://')
+    host = parsed.hostname.lower()
+    if any(host == h or host.endswith('.' + h) for h in PAGE_HOSTS):
+        raise UrlError(415, 'not_a_media_file', 'That is a video web page (YouTube, Instagram, etc.), not a media file. '
+                       'Paste a direct link that ends in .jpg, .png, .mp4, .webm, .mp3 or .wav')
     if _allow_private():
         return parsed
     try:
@@ -79,6 +86,9 @@ def _classify(content_type, path, hint):
         ext = os.path.splitext(path)[1].lstrip('.').lower()
         kind = next((k for k, exts in ALLOWED.items() if ext in exts), None)
         if kind is None:
+            if ctype in ('text/html', 'application/xhtml+xml'):
+                raise UrlError(415, 'not_a_media_file', 'That link is a web page, not a media file. '
+                               'Paste a direct link that ends in .jpg, .png, .mp4, .webm, .mp3 or .wav')
             raise UrlError(415, 'unsupported_media', 'The URL does not point to a supported image, video or audio file')
     if hint and hint != kind:
         raise UrlError(415, 'unsupported_media', f'Expected {hint} but the URL serves {kind}')
