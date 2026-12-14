@@ -118,6 +118,49 @@ for k, parts in split.items():
     print('features done:', k, flush=True)
 
 
+ENSEMBLE = os.environ.get('ENSEMBLE') == '1'
+
+
+def run_ensemble():
+    """Leave-one-generator-out: does ViT + CLIP head beat either alone on a generator the head never saw?"""
+    reals = ['A_real', 'wiki']
+    fakes = ['A_fake'] + GENS
+    cond = 'deg'                                           # judge on webcam-style frames, the live case
+    rows = []
+    print('\n=== ENSEMBLE (held-out generator, webcam-degraded) ===')
+    print('real test images:', sum(len(F[(r, 'test', cond)]) for r in reals))
+    for held in fakes:
+        head = fit([(n, 1) for n in fakes if n != held] + [(n, 0) for n in reals], ['clean', 'deg'])
+        rs_h = np.concatenate([head(F[(r, 'test', cond)]) for r in reals])
+        rs_v = np.concatenate([D[(r, cond)] for r in reals])
+        fs_h, fs_v = head(F[(held, 'test', cond)]), D[(held, cond)]
+        # score -> "how unusual vs real images": share of real test scores that are lower (0..1)
+        def pct(real, x):
+            return np.searchsorted(np.sort(real), x) / len(real)
+        out = {}
+        for name, rr, ff in [('vit', rs_v, fs_v), ('head', rs_h, fs_h)]:
+            out[name] = (rr, ff)
+        pr_v, pf_v, pr_h, pf_h = pct(rs_v, rs_v), pct(rs_v, fs_v), pct(rs_h, rs_h), pct(rs_h, fs_h)
+        out['mean'] = ((pr_v + pr_h) / 2, (pf_v + pf_h) / 2)
+        out['max'] = (np.maximum(pr_v, pr_h), np.maximum(pf_v, pf_h))
+        line = {'held_out': held}
+        for name, (rr, ff) in out.items():
+            y = np.r_[np.zeros(len(rr)), np.ones(len(ff))]
+            sc = np.r_[rr, ff]
+            thr = np.quantile(rr, 0.90)                    # operating point: ~10% of real images flagged
+            line[name] = (round(roc_auc_score(y, sc), 3), round(float((ff > thr).mean()), 3))
+        rows.append(line)
+        print(line, flush=True)
+    print('\nformat: (AUC, share of fakes caught when 10% of real images are flagged)')
+    for name in ['vit', 'head', 'mean', 'max']:
+        print(f'{name:5s} mean AUC {np.mean([r[name][0] for r in rows]):.3f}  mean catch@10%FP {np.mean([r[name][1] for r in rows]):.3f}')
+
+
+if ENSEMBLE:
+    run_ensemble()
+    sys.exit(0)
+
+
 def stack(items, part, conds):
     X, y = [], []
     for name, label in items:
