@@ -13,6 +13,9 @@ on:
         description: Which script to run
         default: tools/diagnose_model.py
 
+permissions:
+  contents: write
+
 jobs:
   diagnose:
     runs-on: ubuntu-latest
@@ -39,3 +42,9 @@ jobs:
         with:
           name: live-head
           path: out/live_head.npz
+      - name: Commit the head to models/ (does not trigger a deploy)
+        if: ${{ inputs.save_head != '' }}
+        run: |
+          mkdir -p models && cp out/live_head.npz models/live_head.npz
+          git config user.name "github-actions" && git config user.email "actions@users.noreply.github.com"
+          git add -f models/live_head.npz && git commit -m "Add trained CLIP head (research run)" && git push
