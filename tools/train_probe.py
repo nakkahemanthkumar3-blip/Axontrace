@@ -156,11 +156,6 @@ def run_ensemble():
         print(f'{name:5s} mean AUC {np.mean([r[name][0] for r in rows]):.3f}  mean catch@10%FP {np.mean([r[name][1] for r in rows]):.3f}')
 
 
-if ENSEMBLE:
-    run_ensemble()
-    sys.exit(0)
-
-
 def stack(items, part, conds):
     X, y = [], []
     for name, label in items:
@@ -176,6 +171,11 @@ def fit(items, conds):
     sc = StandardScaler().fit(X)
     clf = LogisticRegression(max_iter=3000, C=0.5).fit(sc.transform(X), y)
     return lambda Z: clf.predict_proba(sc.transform(Z))[:, 1]
+
+
+if ENSEMBLE:
+    run_ensemble()
+    sys.exit(0)
 
 
 def auc_probe(model, fake_items, real_items, cond):
