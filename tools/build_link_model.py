@@ -53,20 +53,34 @@ try:
 except Exception as e:
     print('openphish FAILED:', e)
 try:
-    t = get('https://urlhaus.abuse.ch/downloads/text/').text.splitlines()
-    bad['urlhaus'] = {host_of(x) for x in t if x and not x.startswith('#')}
+    t = get('https://raw.githubusercontent.com/mitchellkrogza/Phishing.Database/master/phishing-domains-ACTIVE.txt').text.split()
+    random.shuffle(t)
+    bad['phishing_database'] = {host_of(x) for x in t[:120000]}
 except Exception as e:
-    print('urlhaus FAILED:', e)
-try:
+    print('phishing.database FAILED:', e)
+
+
+def hf_bad(repo, **kw):
     from datasets import load_dataset
-    ds = load_dataset('ealvaradob/phishing-dataset', 'urls', split='train')
+    ds = load_dataset(repo, split='train', **kw)
     cols = ds.column_names
-    print('hf columns', cols)
-    tc = next(c for c in cols if 'text' in c or 'url' in c)
-    lc = next(c for c in cols if 'label' in c)
-    bad['hf'] = {host_of(r[tc]) for r in ds if r[lc] == 1}
-except Exception as e:
-    print('hf phishing set FAILED:', repr(e)[:200])
+    tc = next(c for c in cols if c.lower() in ('url', 'text', 'urls'))
+    lc = next(c for c in cols if 'label' in c.lower() or 'status' in c.lower() or 'type' in c.lower())
+    out = set()
+    for r in ds:
+        lab = r[lc]
+        if lab in (1, '1', 'phishing', 'bad', 'malicious', 'defacement', 'malware') or str(lab).lower() == 'phishing':
+            out.add(host_of(r[tc]))
+    return out
+
+
+for name, repo, kw in [('hf_pirocheto', 'pirocheto/phishing-url', {}),
+                       ('hf_ealvaradob', 'ealvaradob/phishing-dataset', {'name': 'urls', 'revision': 'refs/convert/parquet'}),
+                       ('hf_kmack', 'kmack/Phishing_urls', {})]:
+    try:
+        bad[name] = hf_bad(repo, **kw)
+    except Exception as e:
+        print(name, 'FAILED:', repr(e)[:160])
 bad_hosts = {h for s in bad.values() for h in s if h and '.' in h}
 print({k: len(v) for k, v in bad.items()}, 'total bad hosts', len(bad_hosts))
 
