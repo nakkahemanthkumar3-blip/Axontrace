@@ -88,3 +88,13 @@ Measured on registrable domains the model never saw: AUC 0.92; at 1% of real sit
 hosts, at 5% about 73%. So it misses a lot, especially brand-new sites, and it never opens the page. "No red flags" is not
 "safe". The training data is dominated by one large Hugging Face set, and many of its "phishing" hosts are compromised
 ordinary sites, so real-world accuracy can differ.
+
+## Live / video frames: two detectors
+
+Frames from the camera and from videos are judged by the ViT **and** a small head on frozen CLIP features (trained on GAN, inpainting,
+face-swap and text-to-image faces with webcam-style blur and compression). Each score becomes "how unusual compared with real
+frames", the higher of the two decides, and the cut-off flags about 10% of real calibration frames. Measured one unseen generator at a
+time on webcam-degraded images (tools/train_probe.py with `ENSEMBLE=1`): ViT alone mean AUC 0.70 and 31.5% of fakes caught; both
+together mean AUC 0.76 and 44.5% caught; GAN faces unchanged (0.998 to 0.997). Small samples (about 150 test images per source,
+simulated webcam frames): treat it as a real but modest gain, not a reliable detector. Weights: `models/live_ensemble.npz`,
+`USE_LIVE_ENSEMBLE=0` switches it off.
