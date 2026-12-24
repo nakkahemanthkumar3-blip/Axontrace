@@ -15,6 +15,12 @@ on:
       ensemble:
         description: Set to 1 to run the ViT + head ensemble evaluation
         default: ""
+      save_ensemble:
+        description: Set to 1 to build models/live_ensemble.npz (use with tools/train_probe.py)
+        default: ''
+      n_per_source:
+        description: Images per source for train_probe.py (default 300)
+        default: ''
       script:
         description: Which script to run
         default: tools/diagnose_model.py
@@ -43,16 +49,18 @@ jobs:
         env:
           SAVE_HEAD: ${{ inputs.save_head }}
           ENSEMBLE: ${{ inputs.ensemble }}
+          SAVE_ENSEMBLE: ${{ inputs.save_ensemble }}
+          N_PER_SOURCE: ${{ inputs.n_per_source }}
         run: PYTHONPATH=. python ${{ inputs.script }}
       - name: Keep the trained head (if any)
-        if: ${{ inputs.save_head != '' }}
+        if: ${{ inputs.save_head != '' || inputs.save_ensemble != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: live-head
-          path: out/live_head.npz
+          path: out/
       - name: Commit the head to models/ (does not trigger a deploy)
-        if: ${{ inputs.save_head != '' }}
+        if: ${{ inputs.save_head != '' || inputs.save_ensemble != '' }}
         run: |
-          mkdir -p models && cp out/live_head.npz models/live_head.npz
+          mkdir -p models && for f in live_head live_ensemble; do if [ -f out/$f.npz ]; then cp out/$f.npz models/$f.npz; fi; done
           git config user.name "github-actions" && git config user.email "actions@users.noreply.github.com"
-          git add -f models/live_head.npz && git commit -m "Add trained CLIP head (research run)" && git pull --rebase && git push
+          git add -f models/*.npz && git commit -m "Add trained CLIP head (research run)" && git pull --rebase && git push

@@ -28,6 +28,7 @@ RUN pip install --user -r requirements.txt
 
 # Bake the deepfake model into the image so the first scan doesn't wait on a 340 MB download.
 RUN python -c "from transformers import AutoImageProcessor, AutoModelForImageClassification as M; n='dima806/deepfake_vs_real_image_detection'; AutoImageProcessor.from_pretrained(n); M.from_pretrained(n)"
+RUN python -c "from transformers import CLIPModel, CLIPProcessor; n='openai/clip-vit-base-patch16'; CLIPModel.from_pretrained(n); CLIPProcessor.from_pretrained(n)"
 
 COPY --chown=user . .
 RUN mkdir -p uploads static/frames static/heatmaps static/audio

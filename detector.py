@@ -4,7 +4,7 @@ from PIL import Image
 from biometric import run_biometric_checks
 from facecrop import crop_face_info
 from fake_detector import fake_probability
-from live_head import head_probability
+from live_ensemble import judge_frame
 
 # Upload scans judge one image, so the usual 0.5 cut-off applies.
 UPLOAD_THRESHOLD = 0.5
@@ -43,7 +43,11 @@ def detect_image(image_path, live=False):
     try:
         scored = crop if use_crop else image_path
         prob = fake_probability(scored)
-        head = head_probability(scored)           # None unless USE_LIVE_HEAD=1; reported only, never changes the verdict
+        vit_prob, head = prob, None
+        if use_crop:                              # webcam / video frames and small-face photos: ViT + second detector
+            judged = judge_frame(scored, prob, FRAME_THRESHOLD)
+            if judged:
+                prob, head = judged['score'], judged['head']
     finally:
         if crop:
             try:
@@ -71,6 +75,6 @@ def detect_image(image_path, live=False):
         "face_used":          "Yes" if face_found else "No (whole image used)",
         "heatmap_url":        None,
         "face_found":         face_found,
-        "scores": {"model": round(prob, 4), "threshold": threshold, "cropped": use_crop,
+        "scores": {"model": round(vit_prob, 4), "threshold": threshold, "cropped": use_crop,
                    "head": None if head is None else round(head, 4)},
     }

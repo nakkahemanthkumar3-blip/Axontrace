@@ -20,7 +20,7 @@ from sklearn.metrics import roc_auc_score
 from sklearn.preprocessing import StandardScaler
 from transformers import AutoImageProcessor, AutoModelForImageClassification, CLIPModel, CLIPProcessor
 
-N = int(os.environ.get('N_PER_SOURCE', '300'))
+N = int(os.environ.get('N_PER_SOURCE') or 300)
 random.seed(0)
 rng = np.random.default_rng(0)
 torch.set_num_threads(os.cpu_count() or 2)
@@ -175,6 +175,34 @@ def fit(items, conds):
 
 if ENSEMBLE:
     run_ensemble()
+    sys.exit(0)
+
+
+
+def save_ensemble():
+    """Head trained on the TRAIN halves of every source; calibration scores from the held-out REAL test halves,
+    so the operating point (about 10% of real frames flagged) is set on images neither model was fitted on."""
+    reals = ['A_real', 'wiki']
+    fakes = ['A_fake'] + GENS
+    head = fit([(n, 1) for n in fakes] + [(n, 0) for n in reals], ['clean', 'deg'])
+    real_v = np.sort(np.concatenate([D[(r, 'deg')] for r in reals]))
+    real_h_raw = np.concatenate([head(F[(r, 'test', 'deg')]) for r in reals])
+    real_h = np.sort(real_h_raw)
+    pv = np.searchsorted(real_v, np.concatenate([D[(r, 'deg')] for r in reals])) / len(real_v)
+    ph = np.searchsorted(real_h, real_h_raw) / len(real_h)
+    thr = float(np.quantile(np.maximum(pv, ph), 0.90))
+    # parameters of the head itself (refit with the same recipe to export weights)
+    X, y = stack([(n, 1) for n in fakes] + [(n, 0) for n in reals], 'train', ['clean', 'deg'])
+    sc = StandardScaler().fit(X)
+    clf = LogisticRegression(max_iter=3000, C=0.5).fit(sc.transform(X), y)
+    os.makedirs('out', exist_ok=True)
+    np.savez('out/live_ensemble.npz', mean=sc.mean_, scale=sc.scale_, coef=clf.coef_[0], intercept=clf.intercept_,
+             backbone='openai/clip-vit-base-patch16', vit_real=real_v, head_real=real_h, threshold=thr)
+    print('saved out/live_ensemble.npz  threshold', round(thr, 4), ' real calibration images', len(real_v))
+
+
+if os.environ.get('SAVE_ENSEMBLE') == '1':
+    save_ensemble()
     sys.exit(0)
 
 
