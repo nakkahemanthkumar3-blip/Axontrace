@@ -94,3 +94,16 @@ The web version of all this is the **Live** page (`/live`): camera, microphone, 
   even for real faces. No Grad-CAM heatmap is produced.
 - A frame with no detectable face returns `{"no_face": true, "stream": ...}` and does not change the verdict.
 - Responses include `scores` (`model`, `biometric`, `final`) so you can see what drove a result.
+
+## Link check
+
+`POST /api/v1/scans/link` with `{"url": "https://example.com/login"}`
+
+Judges the web address only (the page is never opened) and is not saved to history. Response:
+
+```json
+{"verdict": "DANGEROUS | SUSPICIOUS | NO RED FLAGS | WELL-KNOWN SITE", "host": "...", "reasons": ["..."],
+ "model_score": 0.99, "known_bad": false, "known_site": false, "red_flags": 2}
+```
+
+Bad input returns `422 invalid_url`. The `/link` page is a form for the same call.

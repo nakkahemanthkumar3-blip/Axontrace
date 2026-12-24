@@ -77,3 +77,14 @@ AUC on 150 real + 150 fake images per test set (1.0 = perfect, 0.5 = coin flip):
 **Honest reading:** the deployed detector is excellent on GAN-style faces and no better than chance on diffusion and
 face-swap images. Training on more kinds of fakes helps a lot (0.5 -> 0.75-0.82) but is still far from solved, and
 webcam-style degradation lowers every number. Treat results on other generators with caution.
+
+## Link check (phishing / spam links)
+
+Paste a link on `/link` or call `POST /api/v1/scans/link`. Layers: a list of known phishing hosts, a list of the 5,000 most visited
+sites, a character n-gram model on the hostname, and simple red-flag rules (IP address, punycode, brand imitation, login words,
+shorteners). Built by `tools/build_link_model.py` from free sources (OpenPhish feed, two Hugging Face phishing URL sets, Tranco).
+
+Measured on registrable domains the model never saw: AUC 0.92; at 1% of real sites flagged it catches about 59% of phishing
+hosts, at 5% about 73%. So it misses a lot, especially brand-new sites, and it never opens the page. "No red flags" is not
+"safe". The training data is dominated by one large Hugging Face set, and many of its "phishing" hosts are compromised
+ordinary sites, so real-world accuracy can differ.
