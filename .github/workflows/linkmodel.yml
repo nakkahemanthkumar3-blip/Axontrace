@@ -1,0 +1,26 @@
+name: Build link model (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -q requests numpy scikit-learn datasets
+      - run: python tools/build_link_model.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: link-model
+          path: out/
+      - name: Commit the model files
+        run: |
+          mkdir -p models && cp out/link_model.json.gz out/bad_hosts.txt.gz out/top_sites.txt models/
+          git config user.name "github-actions" && git config user.email "actions@users.noreply.github.com"
+          git add -f models/link_model.json.gz models/bad_hosts.txt.gz models/top_sites.txt
+          git commit -m "Add link model and reference lists (research run)" && git pull --rebase && git push
