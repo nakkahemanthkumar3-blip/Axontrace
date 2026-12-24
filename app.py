@@ -53,6 +53,10 @@ def audio_page():
 def live_page():
     return render_template('live.html')
 
+@app.route('/link')
+def link_page():
+    return render_template('link.html')
+
 @app.route('/history')
 def history():
     scans = get_all_scans()

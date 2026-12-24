@@ -24,6 +24,7 @@ from detector import detect_image
 from video_utils import detect_video
 from audio_utils import analyze_audio
 from url_fetch import UrlError, fetch_media
+from link_checker import check_link
 from database import (
     save_scan_returning_id, query_scans, get_scan, delete_scan,
 )
@@ -177,6 +178,19 @@ def scan_url():
         return error(e.status, e.code, str(e))
     detect_fn, build_payload = KINDS[kind]
     return _finish_scan(kind, detect_fn, build_payload, path, secure_filename(name) or f'remote.{kind}')
+
+
+@api.post('/scans/link')
+def scan_link():
+    """Check whether a web link looks like phishing or spam. JSON body: {"url": "https://example.com/login"}.
+    It judges the address only (the page is never opened) and is not saved to history."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error(400, 'invalid_params', 'Send a JSON body like {"url": "https://example.com"}')
+    try:
+        return jsonify(check_link(body.get('url')))
+    except ValueError as e:
+        return error(422, 'invalid_url', str(e))
 
 
 @api.get('/scans')

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AxonTrace — Link Check</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet"/>
+<style>
+:root{--bg:#050a0f;--panel:#0a1520;--cyan:#00f0ff;--red:#ff003c;--green:#00ff88;--yellow:#ffe600;--text:#c8e6f0;--muted:#4a7a8a}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif;min-height:100vh;padding:24px 16px}
+.wrap{max-width:720px;margin:0 auto}
+h1{font-family:'Orbitron',sans-serif;color:var(--cyan);font-size:1.5rem;letter-spacing:3px;margin:12px 0 6px}
+p.sub{color:var(--muted);margin-bottom:20px}
+a.back{color:var(--cyan);text-decoration:none;font-size:.95rem}
+.box{background:var(--panel);border:1px solid #0ff3;border-radius:10px;padding:20px}
+input{width:100%;padding:14px;background:#050a0f;border:1px solid #0ff3;border-radius:6px;color:var(--text);font-size:1rem;font-family:inherit}
+button{margin-top:12px;padding:12px 22px;background:transparent;color:var(--cyan);border:1px solid var(--cyan);border-radius:6px;font-family:'Orbitron',sans-serif;letter-spacing:2px;cursor:pointer}
+button:disabled{opacity:.5}
+#out{margin-top:18px;display:none}
+.verdict{font-family:'Orbitron',sans-serif;font-size:1.6rem;letter-spacing:3px;margin-bottom:10px}
+.DANGEROUS{color:var(--red)}.SUSPICIOUS{color:var(--yellow)}.OK{color:var(--green)}
+ul{margin:8px 0 0 20px}li{margin:4px 0}
+.note{color:var(--muted);font-size:.9rem;margin-top:14px}
+</style></head>
+<body><div class="wrap">
+<a class="back" href="/">← HOME</a>
+<h1>LINK CHECK</h1>
+<p class="sub">Paste a link from a message, email or ad. Check it before you click or enter a password.</p>
+<div class="box">
+  <input id="u" placeholder="https://example.com/login" autocomplete="off"/>
+  <button id="go">CHECK LINK</button>
+  <div id="out"><div class="verdict" id="v"></div><div id="h"></div><ul id="r"></ul></div>
+  <p class="note">This checks the web address only; it never opens the page. A brand-new scam site can look clean, so "no red flags" is not a guarantee.</p>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+async function check(){
+  const url=$('u').value.trim(); if(!url) return;
+  $('go').disabled=true;
+  try{
+    const res=await fetch('/api/v1/scans/link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+    const d=await res.json(); $('out').style.display='block'; $('r').innerHTML='';
+    if(!res.ok){ $('v').textContent='INVALID'; $('v').className='verdict SUSPICIOUS'; $('h').textContent=(d.error&&d.error.message)||'Could not check that link'; return; }
+    $('v').textContent=d.verdict; $('v').className='verdict '+(d.verdict==='DANGEROUS'?'DANGEROUS':d.verdict==='SUSPICIOUS'?'SUSPICIOUS':'OK');
+    $('h').textContent='Site: '+d.host;
+    d.reasons.forEach(t=>{const li=document.createElement('li'); li.textContent=t; $('r').appendChild(li);});
+  }catch(e){ $('out').style.display='block'; $('v').textContent='ERROR'; $('h').textContent='Could not reach the server'; }
+  finally{ $('go').disabled=false; }
+}
+$('go').onclick=check; $('u').addEventListener('keydown',e=>{if(e.key==='Enter')check();});
+</script></body></html>
