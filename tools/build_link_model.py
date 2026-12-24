@@ -82,6 +82,20 @@ for name, repo, kw in [('hf_pirocheto', 'pirocheto/phishing-url', {}),
     except Exception as e:
         print(name, 'FAILED:', repr(e)[:160])
 bad_hosts = {h for s in bad.values() for h in s if h and '.' in h}
+# big shared platforms (github.com, google.com, bit.ly ...) show up in abuse lists because ONE page on them was bad;
+# listing the whole site as phishing would be wrong, so anything under a top-10k domain is dropped from the bad set
+_tr = list(csv.reader(io.TextIOWrapper(zipfile.ZipFile(io.BytesIO(get('https://tranco-list.eu/top-1m.csv.zip').content)).open('top-1m.csv'))))
+TOP10K = {r[1].lower() for r in _tr[:10000]}
+
+
+def reg_domain(h):      # rough registrable domain: last two labels (three for co.uk-style)
+    p = h.split('.')
+    return '.'.join(p[-3:]) if len(p) >= 3 and p[-2] in ('co', 'com', 'org', 'net', 'gov', 'ac') else '.'.join(p[-2:])
+
+
+removed = {h for h in bad_hosts if reg_domain(h) in TOP10K}
+bad_hosts -= removed
+print('dropped bad hosts under top-10k sites:', len(removed))
 print({k: len(v) for k, v in bad.items()}, 'total bad hosts', len(bad_hosts))
 
 z = zipfile.ZipFile(io.BytesIO(get('https://tranco-list.eu/top-1m.csv.zip').content))
@@ -92,11 +106,6 @@ good_hosts = [h for h in good_hosts if h not in bad_hosts][:N_GOOD]
 print('good hosts', len(good_hosts))
 if len(bad_hosts) < 1500:
     sys.exit('not enough phishing hosts to train a model; aborting')
-
-
-def reg_domain(h):      # rough registrable domain: last two labels (three for co.uk-style)
-    p = h.split('.')
-    return '.'.join(p[-3:]) if len(p) >= 3 and p[-2] in ('co', 'com', 'org', 'net', 'gov', 'ac') else '.'.join(p[-2:])
 
 
 hosts = [(h, 1) for h in sorted(bad_hosts)] + [(h, 0) for h in good_hosts]
